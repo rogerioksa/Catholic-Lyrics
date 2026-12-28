@@ -100,7 +100,6 @@ fn top_bar(app: &mut SlidesApp, ui: &mut egui::Ui) {
                 EditorTab::Principal,
                 EditorTab::Montagem,
                 EditorTab::Biblioteca,
-                EditorTab::Sobre,
             ] {
                 let selected = app.editor_tab == tab;
                 let text = RichText::new(tab.label()).strong();
@@ -154,6 +153,16 @@ fn top_bar(app: &mut SlidesApp, ui: &mut egui::Ui) {
                     ui.close();
                 }
             });
+            let sobre_selected = app.editor_tab == EditorTab::Sobre;
+            if ui
+                .add(
+                    egui::Button::new(RichText::new(EditorTab::Sobre.label()).strong())
+                        .selected(sobre_selected),
+                )
+                .clicked()
+            {
+                app.editor_tab = EditorTab::Sobre;
+            }
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
