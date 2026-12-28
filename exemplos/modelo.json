@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "title": "Bem-vindo ao Slides",
+  "author": "Slides",
+  "theme": "noite",
+  "structure": "padrao",
+  "slides": [
+    {
+      "id": 1,
+      "title": "Bem-vindo ao Slides",
+      "body": "Um jeito simples e seguro de criar\ne apresentar slides em dois monitores.",
+      "kind": "normal",
+      "options": [],
+      "notes": "Use as setas do teclado para avançar e voltar. Pressione F5 no editor para começar a apresentar.",
+      "section": ""
+    },
+    {
+      "id": 2,
+      "title": "O que você vai encontrar",
+      "body": "Editor visual com pré-visualização\nModo apresentador em dois monitores\nSlides de seleção de alternativas\nSalvamento em JSON e exportação em HTML",
+      "kind": "normal",
+      "options": [],
+      "notes": "Na edição ao vivo, nada aparece para o público até você clicar em “Atualizar slide ativo”.",
+      "section": ""
+    },
+    {
+      "id": 3,
+      "title": "Modo apresentador",
+      "body": "O público vê apenas o slide ativo.\nVocê controla, navega e corrige tudo pela janela de controle.",
+      "kind": "normal",
+      "options": [],
+      "notes": "O erro proposital aparece destacado em vermelho só para o apresentador.",
+      "section": ""
+    },
+    {
+      "id": 4,
+      "title": "Qual é o seu estilo de apresentação?",
+      "body": "",
+      "kind": "choice",
+      "options": [
+        "Clássico: títulos e texto corrido",
+        "Dinâmico: perguntas e alternativas",
+        "Híbrido: um pouco de cada coisa"
+      ],
+      "notes": "Escolha uma alternativa na janela de controle: só ela aparece para o público.",
+      "section": ""
+    },
+    {
+      "id": 5,
+      "title": "Atalhos importantes",
+      "body": "Seta direita ou espaço: próximo slide\nSeta esquerda: slide anterior\nB: tela preta\nF: tela cheia da exibição\nEsc: sair da apresentação",
+      "kind": "normal",
+      "options": [],
+      "notes": "Salve com Ctrl+S e abra com Ctrl+O.",
+      "section": ""
+    },
+    {
+      "id": 6,
+      "title": "Obrigado!",
+      "body": "Edite este modelo livremente.\nUse Ctrl+S para salvar e F5 para apresentar.",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": ""
+    }
+  ]
+}

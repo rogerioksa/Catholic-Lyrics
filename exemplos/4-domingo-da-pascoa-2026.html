@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4º DOMINGO DA PÁSCOA</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --title: #f8fafc;
+    --body: #cbd5e1;
+    --accent: #f59e0b;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+  body.blackout .slide { visibility: hidden; }
+  body.blackout { background: #000; }
+  .slide {
+    display: none;
+    position: absolute;
+    inset: 0;
+    padding: 6vh 7vw 8vh 8vw;
+    background: var(--bg);
+    color: var(--body);
+    border-left: 1.1vw solid var(--accent);
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .slide.active { display: flex; }
+  .slide h1 {
+    color: var(--title);
+    font-size: clamp(26px, 5vw, 96px);
+    line-height: 1.08;
+    font-weight: 700;
+    margin: 0 0 1.5vh 0;
+    padding-bottom: 2vh;
+    border-bottom: 0.5vh solid var(--accent);
+    width: fit-content;
+    max-width: 100%;
+  }
+  .slide p {
+    font-size: clamp(16px, 2.5vw, 46px);
+    line-height: 1.35;
+    margin: 0 0 1.1vh 0;
+  }
+  .option {
+    font-size: clamp(16px, 2.5vw, 46px);
+    line-height: 1.3;
+    margin: 1.2vh 0;
+    padding: 1.6vh 2vw;
+    border: 0.35vh solid transparent;
+    border-radius: 14px;
+    cursor: pointer;
+  }
+  .option:hover { border-color: var(--accent); }
+  .option.selected {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    color: var(--title);
+  }
+  .footer {
+    margin-top: auto;
+    text-align: right;
+    font-size: clamp(10px, 1.1vw, 18px);
+    color: var(--muted);
+  }
+  #hint {
+    position: fixed;
+    left: 12px;
+    bottom: 10px;
+    color: #ffffff55;
+    font: 12px/1.4 monospace;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<main id="stage">
+<section class="slide active" data-index="0">
+  <h1>4º DOMINGO DA PÁSCOA
+(26 de Abril de 2026) * ANO A</h1>
+  <p>PRIMEIRA LEITURA</p>
+  <p>Apóstolos 2,14a.36-41</p>
+  <p>SEGUNDA LEITURA</p>
+  <p>Pedro 2,20b-25</p>
+  <p>E V A N G E L H O</p>
+  <p>João 10,1-10</p>
+  <div class="footer">1/85</div>
+</section>
+<section class="slide" data-index="1">
+  <h1>SOU BOM PASTOR</h1>
+  <div class="footer">2/85</div>
+</section>
+<section class="slide" data-index="2">
+  <h1>ATO PENITENCIAL</h1>
+  <div class="footer">3/85</div>
+</section>
+<section class="slide" data-index="3">
+  <h1>HINO DE LOUVOR (Banda Capella)</h1>
+  <p>-Glóooria,   glóooriaaa, glóooria,  glóriaa!</p>
+  <div class="footer">4/85</div>
+</section>
+<section class="slide" data-index="4">
+  <p>1- Glória a Deus lá nas alturas,/ paz na terra a seus amados./A vós louvam o rei celeste,/ os que foram libertados./</p>
+  <div class="footer">5/85</div>
+</section>
+<section class="slide" data-index="5">
+  <p>- Glória! Glória! Glória! Glória!</p>
+  <div class="footer">6/85</div>
+</section>
+<section class="slide" data-index="6">
+  <p>- Glória! Glória! Glória! Glória!</p>
+  <div class="footer">7/85</div>
+</section>
+<section class="slide" data-index="7">
+  <p>- Glória! Glória! Glória! Glória!</p>
+  <div class="footer">8/85</div>
+</section>
+<section class="slide" data-index="8">
+  <h1>SALMO 22 / 23
+(4º Domingo da Páscoa)</h1>
+  <p>O Senhor é o pastor que me conduz; para as águas repousantes me encaminha.</p>
+  <div class="footer">9/85</div>
+</section>
+<section class="slide" data-index="9">
+  <h1>ACLAMAÇÃO (4º Domingo da Páscoa)</h1>
+  <p>- Aleluia! Aleluia! Aleluia! Aleluia!</p>
+  <p>Eu sou o bom pastor, diz o Senhor; eu conheço minhas ovelhas e elas me conhecem a mim.</p>
+  <div class="footer">10/85</div>
+</section>
+<section class="slide" data-index="10">
+  <h1>PROFISSÃO DE FÉ</h1>
+  <div class="footer">11/85</div>
+</section>
+<section class="slide" data-index="11">
+  <h1>PRECES DA COMUNIDADE</h1>
+  <p>— Cristo, Bom Pastor, escutai nossa prece.</p>
+  <div class="footer">12/85</div>
+</section>
+<section class="slide" data-index="12">
+  <h1>PÃO E VINHO (Ministério Amor e Adoração)</h1>
+  <div class="footer">13/85</div>
+</section>
+<section class="slide" data-index="13">
+  <p>Orai irmãos e irmãs...</p>
+  <p>Receba o Senhor por tuas mãos este sacrifício, para glória do seu nome, para nosso bem e de toda a sua santa Igreja!</p>
+  <div class="footer">14/85</div>
+</section>
+<section class="slide" data-index="14">
+  <h1>SENHOR DEUS DO UNIVERSO!
+O CÉU E A TERRA PROCLAMAM
+VOSSA GLÓRIA, ÓH SENHOR!</h1>
+  <p>HOSANA, HOSANA, HOSANA!</p>
+  <p>HOSANA NAS ALTURAS!</p>
+  <p>HOSANA, HOSANA, HOSANA!</p>
+  <p>HOSANAS AO SENHOR!</p>
+  <p>SANTO - ANDRE ZAMUR</p>
+  <div class="footer">15/85</div>
+</section>
+<section class="slide" data-index="15">
+  <h1>BENDITO AQUELE QUE VEM
+EM NOME DO SENHOR!</h1>
+  <p>HOSANA, HOSANA, HOSANA!</p>
+  <p>HOSANA NAS ALTURAS!</p>
+  <p>HOSANA, HOSANA, HOSANA!</p>
+  <p>HOSANAS AO SENHOR!</p>
+  <div class="footer">16/85</div>
+</section>
+<section class="slide" data-index="16">
+  <h1>SANTO  (Pe. Pedro Brito – nº 1231)</h1>
+  <p>1- Santo, Santo, Santo, Senhor Deus do Universo! / O céu e a terra proclamam a vossa glória!</p>
+  <p>- Hosana nas alturas, Hosana! / Hosana nas alturas, Hosana!</p>
+  <div class="footer">17/85</div>
+</section>
+<section class="slide" data-index="17">
+  <p>2- Bendito aquele que vem em nome do Senhor! / Bendito aquele que vem em nome do Senhor!</p>
+  <p>- Hosana nas alturas, Hosana! / Hosana nas alturas, Hosana!</p>
+  <div class="footer">18/85</div>
+</section>
+<section class="slide" data-index="18">
+  <h1>ORAÇÃO EUCARÍSTICA III</h1>
+  <div class="footer">19/85</div>
+</section>
+<section class="slide" data-index="19">
+  <p>santidade a todas as coisas e não cessais de reunir para vós um povo que vos ofereça em toda parte, do nascer ao pôr do sol, um sacrifício perfeito.</p>
+  <p>Por isso, ó Pai, nós vos suplicamos:</p>
+  <div class="footer">20/85</div>
+</section>
+<section class="slide" data-index="20">
+  <h1>- Enviai o vosso Espírito Santo!</h1>
+  <p>santificai pelo Espírito Santo as oferendas que vos apresentamos para serem consagradas a fim de que se tornem o Corpo e + o Sangue de vosso Filho, nosso Senhor Jesus Cristo, que nos mandou celebrar estes mistérios.</p>
+  <div class="footer">21/85</div>
+</section>
+<section class="slide" data-index="21">
+  <p>Mistério da Fé!</p>
+  <p>Anunciamos, Senhor, a vossa morte e proclamamos a vossa ressurreição. Vinde, Senhor Jesus!</p>
+  <div class="footer">22/85</div>
+</section>
+<section class="slide" data-index="22">
+  <p>Mistério da Fé e do amor!</p>
+  <p>Todas as vezes que comemos deste pão e bebemos deste cálice, anunciamos, Senhor, a vossa morte, enquanto esperamos a vossa vinda!</p>
+  <div class="footer">23/85</div>
+</section>
+<section class="slide" data-index="23">
+  <p>Mistério da Fé para a salvação do mundo!</p>
+  <p>Salvador do mundo, salvai-nos, vós que nos libertastes pela cruz e ressurreição!</p>
+  <div class="footer">24/85</div>
+</section>
+<section class="slide" data-index="24">
+  <p>CELEBRANDO agora, ó Pai, o memorial da paixão redentora do vosso Filho, da sua gloriosa ressurreição e ascensão ao céu, e enquanto esperamos sua nova vinda, nós vos oferecemos em ação de graças este sacrifício vivo e santo.</p>
+  <p>- Aceitai, ó Senhor, a nossa oferta!</p>
+  <div class="footer">25/85</div>
+</section>
+<section class="slide" data-index="25">
+  <p>OLHAI com bondade a oblação da vossa Igreja e reconhecei nela o sacrifício que nos reconciliou convosco; concedei que, alimentando-nos com o Corpo e o Sangue do vosso Filho, repletos do Espírito Santo, nos tornemos em Cristo em só corpo e um só espírito.</p>
+  <p>- O Espírito nos una num só corpo!</p>
+  <div class="footer">26/85</div>
+</section>
+<section class="slide" data-index="26">
+  <p>QUE O MESMO Espírito faça de nós uma eterna oferenda para alcançarmos a herança eterna com os vossos eleitos: a santíssima Virgem Maria, Mãe de Deus, São José, seu esposo, os vossos santos Apóstolos e gloriosos Mártires, (Santo do dia ou Padroeiro) e todos os Santos, que não cessam de interceder por nós na vossa presença.</p>
+  <div class="footer">27/85</div>
+</section>
+<section class="slide" data-index="27">
+  <p>NÓS VOS SUPLICAMOS, Senhor, que este sacrifício da nossa reconciliação estenda a paz e a salvação ao mundo inteiro. Confirmai na fé e na caridade a vossa Igreja que caminha neste mundo com o vosso servo o Papa N. e o nosso Bispo N., com os bispos do mundo inteiro, os presbíteros e diáconos, /</p>
+  <div class="footer">28/85</div>
+</section>
+<section class="slide" data-index="28">
+  <p>os outros ministros e o povo por vós redimido.</p>
+  <p>Atendei propício às preces desta família, que reunistes em vossa presença. Reconduzi a vós, Pai de misericórdia, todos os vossos filhos e filhas dispersos pelo mundo inteiro.</p>
+  <div class="footer">29/85</div>
+</section>
+<section class="slide" data-index="29">
+  <p>ACOLHEI com bondade no vosso reino os nossos irmãos e irmãs que partiram desta vida e todos os que morreram na vossa amizade. Unidos a eles, esperamos também nós saciar-nos eternamente da vossa glória, por Cristo, Senhor nosso. Por ele dais ao mundo todo bem e toda graça.</p>
+  <div class="footer">30/85</div>
+</section>
+<section class="slide" data-index="30">
+  <h1>ORAÇÃO EUCARÍSTICA II</h1>
+  <p>NA VERDADE, ó Pai, vós sois Santo, fonte de toda santidade. Santificai, pois, estes dons, derramando sobre eles o vosso  Espírito, a fim de que se tornem para nós o Corpo e + o Sangue de nosso Senhor Jesus Cristo.</p>
+  <p>- Enviai o vosso Espírito Santo!</p>
+  <div class="footer">31/85</div>
+</section>
+<section class="slide" data-index="31">
+  <p>Mistério da Fé!</p>
+  <p>Anunciamos, Senhor, a vossa morte e proclamamos a vossa ressurreição. Vinde, Senhor Jesus!</p>
+  <div class="footer">32/85</div>
+</section>
+<section class="slide" data-index="32">
+  <p>Mistério da Fé e do amor!</p>
+  <p>Todas as vezes que comemos deste pão e bebemos deste cálice, anunciamos, Senhor, a vossa morte, enquanto esperamos a vossa vinda!</p>
+  <div class="footer">33/85</div>
+</section>
+<section class="slide" data-index="33">
+  <p>Mistério da Fé para a salvação do mundo!</p>
+  <p>Salvador do mundo, salvai-nos, vós que nos libertastes pela cruz e ressurreição!</p>
+  <div class="footer">34/85</div>
+</section>
+<section class="slide" data-index="34">
+  <p>CELEBRANDO, pois, o memorial da morte e ressurreição do vosso Filho, nós vos oferecemos, ó Pai, o Pão da vida e o Cálice da salvação; e vos agradecemos porque nos tornastes dignos de estar aqui na vossa presença e vos servir.</p>
+  <p>- Aceitai, ó Senhor, a nossa oferta!</p>
+  <div class="footer">35/85</div>
+</section>
+<section class="slide" data-index="35">
+  <p>SUPLICANTES, vos pedimos que, participando do Corpo e Sangue de Cristo, sejamos reunidos pelo Espírito Santo num só corpo.</p>
+  <p>- O Espírito nos una num só corpo!</p>
+  <div class="footer">36/85</div>
+</section>
+<section class="slide" data-index="36">
+  <p>(comunicante próprio do Domingo)</p>
+  <p>LEMBRAI-VOS, ó Pai, da vossa Igreja que se faz presente pelo mundo inteiro; ‘e aqui convocada no dia em que Cristo venceu a morte e nos fez participantes de sua vida imortal;’ que ela cresça na caridade, em comunhão com o nosso Bispo N., os bispos do mundo inteiro, os presbíteros, os diáconos e todos os ministros do vosso povo.</p>
+  <div class="footer">37/85</div>
+</section>
+<section class="slide" data-index="37">
+  <h1>- Concedei-lhes, ó Senhor, a luz eterna!</h1>
+  <p>LEMBRAI-VOS também, na vossa misericórdia, dos nossos irmãos e irmãs que adormeceram na esperança da ressurreição e de todos os que partiram desta vida; acolhei-os junto a vós na luz da vossa face.</p>
+  <div class="footer">38/85</div>
+</section>
+<section class="slide" data-index="38">
+  <p>ENFIM, nós vos pedimos, tende piedade de todos nós e dai-nos participar da vida eterna, com a Virgem Maria, Mãe de Deus, São José, seu esposo, os Apóstolos, (São N.: Santo do dia ou padroeiro) e todos os Santos que neste mundo viveram na vossa amizade, a fim de vos louvarmos e glorificarmos por Jesus Cristo, vosso Filho.</p>
+  <div class="footer">39/85</div>
+</section>
+<section class="slide" data-index="39">
+  <h1>PAI  NOSSO</h1>
+  <div class="footer">40/85</div>
+</section>
+<section class="slide" data-index="40">
+  <h1>CORDEIRO DE DEUS – Frei Gilson (todos em pé)</h1>
+  <p>1- Cordeiro de Deus que tirais o pecado do mundo/ Tende piedade de nós, tende piedade. (bis)</p>
+  <p>2- Cordeiro de Deus que tirais o pecado do mundo/ Dai-nos vossa paz, Senhor, Dai-nos vossa paz. (bis)</p>
+  <div class="footer">41/85</div>
+</section>
+<section class="slide" data-index="41">
+  <h1>AS PROMESSAS DO BOM PASTOR</h1>
+  <div class="footer">42/85</div>
+</section>
+<section class="slide" data-index="42">
+  <h1>ORAÇÃO VOCACIONAL DO PAPA JOÃO PAULO II</h1>
+  <p>- Pai Santo, fonte perene da existência e do amor, que mostras no homem vivente o esplendor da tua glória, e colocas no seu coração a semente do teu chamado, faze com que nenhum deles ignore esse dom ou o perca, por negligência de nossa parte, mas que todos, com total generosidade, possam caminhar rumo à realização do teu Amor.</p>
+  <div class="footer">43/85</div>
+</section>
+<section class="slide" data-index="43">
+  <h1>Pelos Prados e Campinas</h1>
+  <p>Pelos prados e campinas verdejantes eu vou</p>
+  <p>É o senhor que me leva a descansar</p>
+  <p>Junto às fontes de águas puras repousantes eu vou</p>
+  <p>Minhas forças o senhor vai animar</p>
+  <div class="footer">44/85</div>
+</section>
+<section class="slide" data-index="44">
+  <p>Tu és, senhor, o meu pastor</p>
+  <p>Por isso nada em minha vida faltará</p>
+  <p>Tu és, senhor, o meu pastor</p>
+  <p>Por isso nada em minha vida faltará (nada faltará)</p>
+  <div class="footer">45/85</div>
+</section>
+<section class="slide" data-index="45">
+  <p>Nos caminhos mais seguros junto d&#39;Ele eu vou</p>
+  <p>E pra sempre o seu nome eu honrarei</p>
+  <p>Se eu encontro mil abismos nos caminhos eu vou</p>
+  <p>Segurança sempre tenho em suas mãos</p>
+  <div class="footer">46/85</div>
+</section>
+<section class="slide" data-index="46">
+  <p>Num banquete em sua casa muito alegre eu vou</p>
+  <p>Um lugar em sua mesa me preparou</p>
+  <p>Ele unge minha fronte e me faz ser feliz</p>
+  <p>E transborda a minha taça em seu amor</p>
+  <div class="footer">47/85</div>
+</section>
+<section class="slide" data-index="47">
+  <p>Bem a frente do inimigo confiante eu vou</p>
+  <p>Tenho sempre o senhor junto de mim</p>
+  <p>Seu cajado me protege e eu jamais temerei</p>
+  <p>Sempre junto do senhor eu estarei</p>
+  <div class="footer">48/85</div>
+</section>
+<section class="slide" data-index="48">
+  <p>Eis, que faço nova todas as coisas</p>
+  <p>Que faço nova todas as coisas</p>
+  <p>Que faço nova todas as coisas</p>
+  <p>Faço Novas Todas As Coisas</p>
+  <div class="footer">49/85</div>
+</section>
+<section class="slide" data-index="49">
+  <p>É vida que brota da vida</p>
+  <p>É fruto que cresce do amor</p>
+  <p>É vida que vence a morte</p>
+  <p>É vida que vem do senhor</p>
+  <div class="footer">50/85</div>
+</section>
+<section class="slide" data-index="50">
+  <p>Eis, que faço nova todas as coisas</p>
+  <p>Que faço nova todas as coisas</p>
+  <p>Que faço nova todas as coisas</p>
+  <div class="footer">51/85</div>
+</section>
+<section class="slide" data-index="51">
+  <p>Deixei o sepulcro vazio</p>
+  <p>A morte não me segurou</p>
+  <p>A pedra que então me prendia</p>
+  <p>No terceiro dia rolou</p>
+  <div class="footer">52/85</div>
+</section>
+<section class="slide" data-index="52">
+  <p>Eis, que faço nova todas as coisas</p>
+  <p>Que faço nova todas as coisas</p>
+  <p>Que faço nova todas as coisas</p>
+  <div class="footer">53/85</div>
+</section>
+<section class="slide" data-index="53">
+  <p>Eu hoje te dou vida nova</p>
+  <p>Renovo em ti o Amor</p>
+  <p>Te dou uma nova esperança</p>
+  <p>Tudo que era velho passou</p>
+  <div class="footer">54/85</div>
+</section>
+<section class="slide" data-index="54">
+  <p>Eis, que faço nova todas as coisas</p>
+  <p>Que faço nova todas as coisas</p>
+  <p>Que faço nova todas as coisas</p>
+  <div class="footer">55/85</div>
+</section>
+<section class="slide" data-index="55">
+  <h1>PORQUE ELE VIVE!</h1>
+  <div class="footer">56/85</div>
+</section>
+<section class="slide" data-index="56">
+  <h1>ORAÇÃO DE INTERIORIZAÇÃO (sentados)</h1>
+  <div class="footer">57/85</div>
+</section>
+<section class="slide" data-index="57">
+  <h1>RESSUSCITOU</h1>
+  <p>Novo dia surgiu// E o povo que andava nas trevas viu// Uma intensa luz, teu clarão// Tua glória a resplandecer// Novo povo a trilhar</p>
+  <div class="footer">58/85</div>
+</section>
+<section class="slide" data-index="58">
+  <p>Um caminho aberto por tuas mãos// Obra nova enfim// Já podemos ver, nova criação// Somos nós este povo alcançado por tua luz// Fruto da tua obra na cruz</p>
+  <div class="footer">59/85</div>
+</section>
+<section class="slide" data-index="59">
+  <p>O Senhor, nosso Deus// Que merece o louvor, todo nosso amor// É o Rei que venceu// Ao Cordeiro a vitória, o poder, honra e glória</p>
+  <div class="footer">60/85</div>
+</section>
+<section class="slide" data-index="60">
+  <p>O Senhor, nosso Deus// Que merece o louvor, todo nosso amor// É o Rei que venceu// Ao Cordeiro a vitória, o poder, honra e glória// Ressuscitou Ressuscitou</p>
+  <div class="footer">61/85</div>
+</section>
+<section class="slide" data-index="61">
+  <p>Um só povo, um só corpo, um só canto pra Teu louvor// Tua Igreja, tua esposa celebra o Teu amor// Soberano// Majestoso// Glorioso// Vencedor!// Todos juntos// Povo em festa// Num banquete que não findará</p>
+  <div class="footer">62/85</div>
+</section>
+<section class="slide" data-index="62">
+  <p>O Senhor, nosso Deus// Que merece o louvor, todo nosso amor// É o Rei que venceu// Ao Cordeiro a vitória, o poder, honra e glória</p>
+  <div class="footer">63/85</div>
+</section>
+<section class="slide" data-index="63">
+  <p>Um só povo, um só corpo, um só canto pra Teu louvor// (Teu louvor)// Tua Igreja, tua esposa celebra o Teu amor// (Teu amor)</p>
+  <div class="footer">64/85</div>
+</section>
+<section class="slide" data-index="64">
+  <p>Soberano!// Majestoso!// Glorioso!</p>
+  <p>Vencedor!// Todos juntos// Povo em festa// Num banquete que não findará// (Que não findará)</p>
+  <div class="footer">65/85</div>
+</section>
+<section class="slide" data-index="65">
+  <p>O Senhor, nosso Deus// Que merece o louvor, todo nosso amor// É o Rei que venceu// Ao Cordeiro a vitória, o poder, honra e glória</p>
+  <div class="footer">66/85</div>
+</section>
+<section class="slide" data-index="66">
+  <p>O Senhor, nosso Deus// Que merece o louvor, todo nosso amor// É o Rei que venceu// Ao Cordeiro a vitória, o poder, honra e glória</p>
+  <div class="footer">67/85</div>
+</section>
+<section class="slide" data-index="67">
+  <p>Ressuscitou!</p>
+  <p>(Ressuscitou, ressuscitou, ressuscitou)</p>
+  <div class="footer">68/85</div>
+</section>
+<section class="slide" data-index="68">
+  <h1>O SENHOR É MEU PASTOR</h1>
+  <div class="footer">69/85</div>
+</section>
+<section class="slide" data-index="69">
+  <h1>SANTO  EXPEDITO</h1>
+  <div class="footer">70/85</div>
+</section>
+<section class="slide" data-index="70">
+  <h1>ORAÇÃO A SANTO EXPEDITO</h1>
+  <div class="footer">71/85</div>
+</section>
+<section class="slide" data-index="71">
+  <h1>HINO A SANTO EXPEDITO</h1>
+  <div class="footer">72/85</div>
+</section>
+<section class="slide" data-index="72">
+  <h1>SANTO (Ministério Amor e Adoração)</h1>
+  <p>1- Santo, Santo, Santo, Senhor Deus do Universo! / O céu e a terra proclamam a vossa glória! (2x)</p>
+  <p>- Hosana (hosana), Hosana (hosana), Hosana nas alturas! (2x)</p>
+  <div class="footer">73/85</div>
+</section>
+<section class="slide" data-index="73">
+  <p>2- Bendito o que vem em nome do Senhor! Hosana nas alturas!</p>
+  <p>- Hosana (hosana), Hosana (hosana), Hosana nas alturas! (2x)</p>
+  <div class="footer">74/85</div>
+</section>
+<section class="slide" data-index="74">
+  <h1>ATO PENITENCIAL</h1>
+  <div class="footer">75/85</div>
+</section>
+<section class="slide" data-index="75">
+  <h1>ATO PENITENCIAL - Tempo Pascal (autor Marcus Lima)</h1>
+  <p>1. Senhor, nossa paz, tende piedade, piedade de nós!</p>
+  <p>- Kyrie, Kyrie, Kyrie eleison!</p>
+  <p>2. Cristo, nossa Páscoa, tende piedade, piedade de nós!</p>
+  <p>-Christe, Christe, Christe, eleison!</p>
+  <p>3. Senhor, nossa vida, tende piedade, piedade de nós!</p>
+  <p>- Kyrie, Kyrie, Kyrie eleison!</p>
+  <div class="footer">76/85</div>
+</section>
+<section class="slide" data-index="76">
+  <h1>HINO DE LOUVOR  (texto oficial da Liturgia)</h1>
+  <div class="footer">77/85</div>
+</section>
+<section class="slide" data-index="77">
+  <h1>EM PROCISSÃO</h1>
+  <p>1. Em procissão vão o pão e o vinho, acompanhados de nossa devoção,/  pois simbolizam aquilo que ofertamos: nossa vida e o nosso coração.</p>
+  <div class="footer">78/85</div>
+</section>
+<section class="slide" data-index="78">
+  <p>- Ao celebrar nossa páscoa e ao vos trazer nossa oferta/ fazei de nós, ó Deus de amor, imitadores do redentor!</p>
+  <div class="footer">79/85</div>
+</section>
+<section class="slide" data-index="79">
+  <p>2 . A nossa Igreja que é mãe deseja, que a consciência do gesto de ofertar,/ se atualize durante toda a vida, como o Cristo se imola sobre o altar.</p>
+  <div class="footer">80/85</div>
+</section>
+<section class="slide" data-index="80">
+  <p>- Ao celebrar nossa páscoa e ao vos trazer nossa oferta/ fazei de nós, ó Deus de amor, imitadores do redentor!</p>
+  <div class="footer">81/85</div>
+</section>
+<section class="slide" data-index="81">
+  <p>3. Eucaristia é sacrifício, aquele mesmo que Cristo ofereceu. / O mundo e homem serão reconduzidos para a nova aliança com seu Deus.</p>
+  <div class="footer">82/85</div>
+</section>
+<section class="slide" data-index="82">
+  <p>- Ao celebrar nossa páscoa e ao vos trazer nossa oferta/ fazei de nós, ó Deus de amor, imitadores do redentor!</p>
+  <div class="footer">83/85</div>
+</section>
+<section class="slide" data-index="83">
+  <p>4. O Pão e o vinho serão em breve o Corpo e o Sangue do Cristo Salvador / Tal alimento nos une num só corpo, para a glória de Deus em seu louvor.</p>
+  <div class="footer">84/85</div>
+</section>
+<section class="slide" data-index="84">
+  <p>- Ao celebrar nossa páscoa e ao vos trazer nossa oferta/ fazei de nós, ó Deus de amor, imitadores do redentor!</p>
+  <div class="footer">85/85</div>
+</section>
+</main>
+<div id="hint">← → navegar · F tela cheia · B tela preta · Esc sair da tela cheia</div>
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var index = 0;
+  function show(n) {
+    if (!slides.length) return;
+    index = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach(function (slide, i) { slide.classList.toggle('active', i === index); });
+  }
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.key === ' ') {
+      event.preventDefault();
+      show(index + 1);
+    } else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+      event.preventDefault();
+      show(index - 1);
+    } else if (event.key === 'Home') {
+      show(0);
+    } else if (event.key === 'End') {
+      show(slides.length - 1);
+    } else if (event.key === 'b' || event.key === 'B') {
+      document.body.classList.toggle('blackout');
+    } else if (event.key === 'f' || event.key === 'F') {
+      if (!document.fullscreenElement) {
+        if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+      } else if (document.exitFullscreen) {
+        document.exitFullscreen();
+      }
+    }
+  });
+  document.querySelectorAll('[data-select]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      var slide = el.closest('.slide');
+      slide.querySelectorAll('.option').forEach(function (other) { other.classList.remove('selected'); });
+      el.classList.add('selected');
+    });
+  });
+  show(0);
+})();
+</script>
+</body>
+</html>

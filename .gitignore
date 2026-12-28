@@ -1,0 +1,6 @@
+﻿/target
+/.venv/
+/dist/
+/biblioteca/
+__pycache__/
+*.py[cod]

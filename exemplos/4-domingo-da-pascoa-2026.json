@@ -1,0 +1,774 @@
+{
+  "schema": 1,
+  "title": "4º DOMINGO DA PÁSCOA",
+  "author": "",
+  "theme": "noite",
+  "structure": "padrao",
+  "slides": [
+    {
+      "id": 1,
+      "title": "4º DOMINGO DA PÁSCOA\n(26 de Abril de 2026) * ANO A",
+      "body": "PRIMEIRA LEITURA\nApóstolos 2,14a.36-41\n\nSEGUNDA LEITURA\nPedro 2,20b-25\n\nE V A N G E L H O\nJoão 10,1-10",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    },
+    {
+      "id": 2,
+      "title": "SOU BOM PASTOR",
+      "body": "",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    },
+    {
+      "id": 3,
+      "title": "ATO PENITENCIAL",
+      "body": "",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    },
+    {
+      "id": 4,
+      "title": "HINO DE LOUVOR (Banda Capella)",
+      "body": "-Glóooria,   glóooriaaa, glóooria,  glóriaa!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    },
+    {
+      "id": 5,
+      "title": "",
+      "body": "1- Glória a Deus lá nas alturas,/ paz na terra a seus amados./A vós louvam o rei celeste,/ os que foram libertados./",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    },
+    {
+      "id": 6,
+      "title": "",
+      "body": "- Glória! Glória! Glória! Glória!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    },
+    {
+      "id": 7,
+      "title": "",
+      "body": "- Glória! Glória! Glória! Glória!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    },
+    {
+      "id": 8,
+      "title": "",
+      "body": "- Glória! Glória! Glória! Glória!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    },
+    {
+      "id": 9,
+      "title": "SALMO 22 / 23\n(4º Domingo da Páscoa)",
+      "body": "O Senhor é o pastor que me conduz; para as águas repousantes me encaminha.",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 10,
+      "title": "ACLAMAÇÃO (4º Domingo da Páscoa)",
+      "body": "- Aleluia! Aleluia! Aleluia! Aleluia!\n\nEu sou o bom pastor, diz o Senhor; eu conheço minhas ovelhas e elas me conhecem a mim.",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 11,
+      "title": "PROFISSÃO DE FÉ",
+      "body": "",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 12,
+      "title": "PRECES DA COMUNIDADE",
+      "body": "— Cristo, Bom Pastor, escutai nossa prece.",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 13,
+      "title": "PÃO E VINHO (Ministério Amor e Adoração)",
+      "body": "",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 14,
+      "title": "",
+      "body": "Orai irmãos e irmãs...\nReceba o Senhor por tuas mãos este sacrifício, para glória do seu nome, para nosso bem e de toda a sua santa Igreja!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 15,
+      "title": "SENHOR DEUS DO UNIVERSO!\nO CÉU E A TERRA PROCLAMAM\nVOSSA GLÓRIA, ÓH SENHOR!",
+      "body": "HOSANA, HOSANA, HOSANA!\nHOSANA NAS ALTURAS!\nHOSANA, HOSANA, HOSANA!\nHOSANAS AO SENHOR!\n\nSANTO - ANDRE ZAMUR",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 16,
+      "title": "BENDITO AQUELE QUE VEM\nEM NOME DO SENHOR!",
+      "body": "HOSANA, HOSANA, HOSANA!\nHOSANA NAS ALTURAS!\nHOSANA, HOSANA, HOSANA!\nHOSANAS AO SENHOR!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 17,
+      "title": "SANTO  (Pe. Pedro Brito – nº 1231)",
+      "body": "1- Santo, Santo, Santo, Senhor Deus do Universo! / O céu e a terra proclamam a vossa glória!\n- Hosana nas alturas, Hosana! / Hosana nas alturas, Hosana!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 18,
+      "title": "",
+      "body": "2- Bendito aquele que vem em nome do Senhor! / Bendito aquele que vem em nome do Senhor!\n- Hosana nas alturas, Hosana! / Hosana nas alturas, Hosana!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 19,
+      "title": "ORAÇÃO EUCARÍSTICA III",
+      "body": "",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 20,
+      "title": "",
+      "body": "santidade a todas as coisas e não cessais de reunir para vós um povo que vos ofereça em toda parte, do nascer ao pôr do sol, um sacrifício perfeito.\nPor isso, ó Pai, nós vos suplicamos:",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 21,
+      "title": "- Enviai o vosso Espírito Santo!",
+      "body": "santificai pelo Espírito Santo as oferendas que vos apresentamos para serem consagradas a fim de que se tornem o Corpo e + o Sangue de vosso Filho, nosso Senhor Jesus Cristo, que nos mandou celebrar estes mistérios.",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 22,
+      "title": "",
+      "body": "Mistério da Fé!\nAnunciamos, Senhor, a vossa morte e proclamamos a vossa ressurreição. Vinde, Senhor Jesus!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 23,
+      "title": "",
+      "body": "Mistério da Fé e do amor!\nTodas as vezes que comemos deste pão e bebemos deste cálice, anunciamos, Senhor, a vossa morte, enquanto esperamos a vossa vinda!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 24,
+      "title": "",
+      "body": "Mistério da Fé para a salvação do mundo!\nSalvador do mundo, salvai-nos, vós que nos libertastes pela cruz e ressurreição!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 25,
+      "title": "",
+      "body": "CELEBRANDO agora, ó Pai, o memorial da paixão redentora do vosso Filho, da sua gloriosa ressurreição e ascensão ao céu, e enquanto esperamos sua nova vinda, nós vos oferecemos em ação de graças este sacrifício vivo e santo.\n\n- Aceitai, ó Senhor, a nossa oferta!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 26,
+      "title": "",
+      "body": "OLHAI com bondade a oblação da vossa Igreja e reconhecei nela o sacrifício que nos reconciliou convosco; concedei que, alimentando-nos com o Corpo e o Sangue do vosso Filho, repletos do Espírito Santo, nos tornemos em Cristo em só corpo e um só espírito.\n\n- O Espírito nos una num só corpo!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 27,
+      "title": "",
+      "body": "QUE O MESMO Espírito faça de nós uma eterna oferenda para alcançarmos a herança eterna com os vossos eleitos: a santíssima Virgem Maria, Mãe de Deus, São José, seu esposo, os vossos santos Apóstolos e gloriosos Mártires, (Santo do dia ou Padroeiro) e todos os Santos, que não cessam de interceder por nós na vossa presença.",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 28,
+      "title": "",
+      "body": "NÓS VOS SUPLICAMOS, Senhor, que este sacrifício da nossa reconciliação estenda a paz e a salvação ao mundo inteiro. Confirmai na fé e na caridade a vossa Igreja que caminha neste mundo com o vosso servo o Papa N. e o nosso Bispo N., com os bispos do mundo inteiro, os presbíteros e diáconos, /",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 29,
+      "title": "",
+      "body": "os outros ministros e o povo por vós redimido.\nAtendei propício às preces desta família, que reunistes em vossa presença. Reconduzi a vós, Pai de misericórdia, todos os vossos filhos e filhas dispersos pelo mundo inteiro.",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 30,
+      "title": "",
+      "body": "ACOLHEI com bondade no vosso reino os nossos irmãos e irmãs que partiram desta vida e todos os que morreram na vossa amizade. Unidos a eles, esperamos também nós saciar-nos eternamente da vossa glória, por Cristo, Senhor nosso. Por ele dais ao mundo todo bem e toda graça.",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 31,
+      "title": "ORAÇÃO EUCARÍSTICA II",
+      "body": "NA VERDADE, ó Pai, vós sois Santo, fonte de toda santidade. Santificai, pois, estes dons, derramando sobre eles o vosso  Espírito, a fim de que se tornem para nós o Corpo e + o Sangue de nosso Senhor Jesus Cristo.\n\n- Enviai o vosso Espírito Santo!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 32,
+      "title": "",
+      "body": "Mistério da Fé!\nAnunciamos, Senhor, a vossa morte e proclamamos a vossa ressurreição. Vinde, Senhor Jesus!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 33,
+      "title": "",
+      "body": "Mistério da Fé e do amor!\nTodas as vezes que comemos deste pão e bebemos deste cálice, anunciamos, Senhor, a vossa morte, enquanto esperamos a vossa vinda!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 34,
+      "title": "",
+      "body": "Mistério da Fé para a salvação do mundo!\nSalvador do mundo, salvai-nos, vós que nos libertastes pela cruz e ressurreição!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 35,
+      "title": "",
+      "body": "CELEBRANDO, pois, o memorial da morte e ressurreição do vosso Filho, nós vos oferecemos, ó Pai, o Pão da vida e o Cálice da salvação; e vos agradecemos porque nos tornastes dignos de estar aqui na vossa presença e vos servir.\n\n- Aceitai, ó Senhor, a nossa oferta!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 36,
+      "title": "",
+      "body": "SUPLICANTES, vos pedimos que, participando do Corpo e Sangue de Cristo, sejamos reunidos pelo Espírito Santo num só corpo.\n\n- O Espírito nos una num só corpo!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 37,
+      "title": "",
+      "body": "(comunicante próprio do Domingo)\nLEMBRAI-VOS, ó Pai, da vossa Igreja que se faz presente pelo mundo inteiro; ‘e aqui convocada no dia em que Cristo venceu a morte e nos fez participantes de sua vida imortal;’ que ela cresça na caridade, em comunhão com o nosso Bispo N., os bispos do mundo inteiro, os presbíteros, os diáconos e todos os ministros do vosso povo.",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 38,
+      "title": "- Concedei-lhes, ó Senhor, a luz eterna!",
+      "body": "LEMBRAI-VOS também, na vossa misericórdia, dos nossos irmãos e irmãs que adormeceram na esperança da ressurreição e de todos os que partiram desta vida; acolhei-os junto a vós na luz da vossa face.",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 39,
+      "title": "",
+      "body": "ENFIM, nós vos pedimos, tende piedade de todos nós e dai-nos participar da vida eterna, com a Virgem Maria, Mãe de Deus, São José, seu esposo, os Apóstolos, (São N.: Santo do dia ou padroeiro) e todos os Santos que neste mundo viveram na vossa amizade, a fim de vos louvarmos e glorificarmos por Jesus Cristo, vosso Filho.",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 40,
+      "title": "PAI  NOSSO",
+      "body": "",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 41,
+      "title": "CORDEIRO DE DEUS – Frei Gilson (todos em pé)",
+      "body": "1- Cordeiro de Deus que tirais o pecado do mundo/ Tende piedade de nós, tende piedade. (bis)\n2- Cordeiro de Deus que tirais o pecado do mundo/ Dai-nos vossa paz, Senhor, Dai-nos vossa paz. (bis)",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 42,
+      "title": "AS PROMESSAS DO BOM PASTOR",
+      "body": "",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 43,
+      "title": "ORAÇÃO VOCACIONAL DO PAPA JOÃO PAULO II",
+      "body": "- Pai Santo, fonte perene da existência e do amor, que mostras no homem vivente o esplendor da tua glória, e colocas no seu coração a semente do teu chamado, faze com que nenhum deles ignore esse dom ou o perca, por negligência de nossa parte, mas que todos, com total generosidade, possam caminhar rumo à realização do teu Amor.",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 44,
+      "title": "Pelos Prados e Campinas",
+      "body": "Pelos prados e campinas verdejantes eu vou\nÉ o senhor que me leva a descansar\nJunto às fontes de águas puras repousantes eu vou\nMinhas forças o senhor vai animar",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 45,
+      "title": "",
+      "body": "Tu és, senhor, o meu pastor\nPor isso nada em minha vida faltará\nTu és, senhor, o meu pastor\nPor isso nada em minha vida faltará (nada faltará)",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 46,
+      "title": "",
+      "body": "Nos caminhos mais seguros junto d'Ele eu vou\nE pra sempre o seu nome eu honrarei\nSe eu encontro mil abismos nos caminhos eu vou\nSegurança sempre tenho em suas mãos",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 47,
+      "title": "",
+      "body": "Num banquete em sua casa muito alegre eu vou\nUm lugar em sua mesa me preparou\nEle unge minha fronte e me faz ser feliz\nE transborda a minha taça em seu amor",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 48,
+      "title": "",
+      "body": "Bem a frente do inimigo confiante eu vou\nTenho sempre o senhor junto de mim\nSeu cajado me protege e eu jamais temerei\nSempre junto do senhor eu estarei",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 49,
+      "title": "",
+      "body": "Eis, que faço nova todas as coisas\nQue faço nova todas as coisas\nQue faço nova todas as coisas\n\nFaço Novas Todas As Coisas",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 50,
+      "title": "",
+      "body": "É vida que brota da vida\nÉ fruto que cresce do amor\nÉ vida que vence a morte\nÉ vida que vem do senhor",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 51,
+      "title": "",
+      "body": "Eis, que faço nova todas as coisas\nQue faço nova todas as coisas\nQue faço nova todas as coisas",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 52,
+      "title": "",
+      "body": "Deixei o sepulcro vazio\nA morte não me segurou\nA pedra que então me prendia\nNo terceiro dia rolou",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 53,
+      "title": "",
+      "body": "Eis, que faço nova todas as coisas\nQue faço nova todas as coisas\nQue faço nova todas as coisas",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 54,
+      "title": "",
+      "body": "Eu hoje te dou vida nova\nRenovo em ti o Amor\nTe dou uma nova esperança\nTudo que era velho passou",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 55,
+      "title": "",
+      "body": "Eis, que faço nova todas as coisas\nQue faço nova todas as coisas\nQue faço nova todas as coisas",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 56,
+      "title": "PORQUE ELE VIVE!",
+      "body": "",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 57,
+      "title": "ORAÇÃO DE INTERIORIZAÇÃO (sentados)",
+      "body": "",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 58,
+      "title": "RESSUSCITOU",
+      "body": "Novo dia surgiu// E o povo que andava nas trevas viu// Uma intensa luz, teu clarão// Tua glória a resplandecer// Novo povo a trilhar",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 59,
+      "title": "",
+      "body": "Um caminho aberto por tuas mãos// Obra nova enfim// Já podemos ver, nova criação// Somos nós este povo alcançado por tua luz// Fruto da tua obra na cruz",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 60,
+      "title": "",
+      "body": "O Senhor, nosso Deus// Que merece o louvor, todo nosso amor// É o Rei que venceu// Ao Cordeiro a vitória, o poder, honra e glória",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 61,
+      "title": "",
+      "body": "O Senhor, nosso Deus// Que merece o louvor, todo nosso amor// É o Rei que venceu// Ao Cordeiro a vitória, o poder, honra e glória// Ressuscitou Ressuscitou",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 62,
+      "title": "",
+      "body": "Um só povo, um só corpo, um só canto pra Teu louvor// Tua Igreja, tua esposa celebra o Teu amor// Soberano// Majestoso// Glorioso// Vencedor!// Todos juntos// Povo em festa// Num banquete que não findará",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 63,
+      "title": "",
+      "body": "O Senhor, nosso Deus// Que merece o louvor, todo nosso amor// É o Rei que venceu// Ao Cordeiro a vitória, o poder, honra e glória",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 64,
+      "title": "",
+      "body": "Um só povo, um só corpo, um só canto pra Teu louvor// (Teu louvor)// Tua Igreja, tua esposa celebra o Teu amor// (Teu amor)",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 65,
+      "title": "",
+      "body": "Soberano!// Majestoso!// Glorioso!\nVencedor!// Todos juntos// Povo em festa// Num banquete que não findará// (Que não findará)",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 66,
+      "title": "",
+      "body": "O Senhor, nosso Deus// Que merece o louvor, todo nosso amor// É o Rei que venceu// Ao Cordeiro a vitória, o poder, honra e glória",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 67,
+      "title": "",
+      "body": "O Senhor, nosso Deus// Que merece o louvor, todo nosso amor// É o Rei que venceu// Ao Cordeiro a vitória, o poder, honra e glória",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 68,
+      "title": "",
+      "body": "Ressuscitou!\n(Ressuscitou, ressuscitou, ressuscitou)",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 69,
+      "title": "O SENHOR É MEU PASTOR",
+      "body": "",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 70,
+      "title": "SANTO  EXPEDITO",
+      "body": "",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 71,
+      "title": "ORAÇÃO A SANTO EXPEDITO",
+      "body": "",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 72,
+      "title": "HINO A SANTO EXPEDITO",
+      "body": "",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 73,
+      "title": "SANTO (Ministério Amor e Adoração)",
+      "body": "1- Santo, Santo, Santo, Senhor Deus do Universo! / O céu e a terra proclamam a vossa glória! (2x)\n- Hosana (hosana), Hosana (hosana), Hosana nas alturas! (2x)",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 74,
+      "title": "",
+      "body": "2- Bendito o que vem em nome do Senhor! Hosana nas alturas!\n\n- Hosana (hosana), Hosana (hosana), Hosana nas alturas! (2x)",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Liturgia Eucarística"
+    },
+    {
+      "id": 75,
+      "title": "ATO PENITENCIAL",
+      "body": "",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    },
+    {
+      "id": 76,
+      "title": "ATO PENITENCIAL - Tempo Pascal (autor Marcus Lima)",
+      "body": "1. Senhor, nossa paz, tende piedade, piedade de nós!\n- Kyrie, Kyrie, Kyrie eleison!\n\n2. Cristo, nossa Páscoa, tende piedade, piedade de nós!\n-Christe, Christe, Christe, eleison!\n\n3. Senhor, nossa vida, tende piedade, piedade de nós!\n- Kyrie, Kyrie, Kyrie eleison!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    },
+    {
+      "id": 77,
+      "title": "HINO DE LOUVOR  (texto oficial da Liturgia)",
+      "body": "",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    },
+    {
+      "id": 78,
+      "title": "EM PROCISSÃO",
+      "body": "1. Em procissão vão o pão e o vinho, acompanhados de nossa devoção,/  pois simbolizam aquilo que ofertamos: nossa vida e o nosso coração.",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    },
+    {
+      "id": 79,
+      "title": "",
+      "body": "- Ao celebrar nossa páscoa e ao vos trazer nossa oferta/ fazei de nós, ó Deus de amor, imitadores do redentor!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    },
+    {
+      "id": 80,
+      "title": "",
+      "body": "2 . A nossa Igreja que é mãe deseja, que a consciência do gesto de ofertar,/ se atualize durante toda a vida, como o Cristo se imola sobre o altar.",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    },
+    {
+      "id": 81,
+      "title": "",
+      "body": "- Ao celebrar nossa páscoa e ao vos trazer nossa oferta/ fazei de nós, ó Deus de amor, imitadores do redentor!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    },
+    {
+      "id": 82,
+      "title": "",
+      "body": "3. Eucaristia é sacrifício, aquele mesmo que Cristo ofereceu. / O mundo e homem serão reconduzidos para a nova aliança com seu Deus.",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    },
+    {
+      "id": 83,
+      "title": "",
+      "body": "- Ao celebrar nossa páscoa e ao vos trazer nossa oferta/ fazei de nós, ó Deus de amor, imitadores do redentor!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    },
+    {
+      "id": 84,
+      "title": "",
+      "body": "4. O Pão e o vinho serão em breve o Corpo e o Sangue do Cristo Salvador / Tal alimento nos une num só corpo, para a glória de Deus em seu louvor.",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    },
+    {
+      "id": 85,
+      "title": "",
+      "body": "- Ao celebrar nossa páscoa e ao vos trazer nossa oferta/ fazei de nós, ó Deus de amor, imitadores do redentor!",
+      "kind": "normal",
+      "options": [],
+      "notes": "",
+      "section": "Ritos Iniciais"
+    }
+  ]
+}
