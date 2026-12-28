@@ -1,4 +1,4 @@
-//! Modelo de dados do Slides: apresentações, slides, validação e o modelo de exemplo.
+//! Modelo de dados: apresentações, slides, validação e o modelo de exemplo.
 //!
 //! Tudo aqui é independente de interface gráfica, para que as regras possam ser
 //! testadas isoladamente.
@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::theme::ThemeId;
 
-/// Versão do formato de arquivo gravado pelo Slides.
+/// Versão do formato de arquivo gravado pela aplicação.
 pub const SCHEMA_VERSION: u32 = 1;
 
 fn default_schema() -> u32 {
@@ -330,14 +330,14 @@ impl Presentation {
     pub fn demo() -> Self {
         Self {
             schema: SCHEMA_VERSION,
-            title: "Bem-vindo ao Slides".to_string(),
-            author: "Slides".to_string(),
+            title: "Bem-vindo ao Catholic Lyrics".to_string(),
+            author: "Catholic Lyrics".to_string(),
             theme: ThemeId::Noite,
             structure: StructurePreset::default(),
             slides: vec![
                 Slide {
                     id: 1,
-                    title: "Bem-vindo ao Slides".to_string(),
+                    title: "Bem-vindo ao Catholic Lyrics".to_string(),
                     body: "Um jeito simples e seguro de criar\ne apresentar slides em dois monitores."
                         .to_string(),
                     kind: SlideKind::Normal,

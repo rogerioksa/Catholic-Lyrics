@@ -43,7 +43,7 @@ pub fn save_presentation(path: &Path, presentation: &Presentation) -> Result<(),
 pub fn open_dialog() -> Option<PathBuf> {
     rfd::FileDialog::new()
         .add_filter("Apresentação (JSON, PPTX, PPT)", &["json", "pptx", "ppt"])
-        .add_filter("Slides (JSON)", &["json"])
+        .add_filter("Apresentação (JSON)", &["json"])
         .add_filter("PowerPoint (.pptx, .ppt)", &["pptx", "ppt"])
         .set_title("Abrir apresentação")
         .pick_file()
@@ -88,6 +88,15 @@ pub fn save_library_dialog(default_name: &str) -> Option<PathBuf> {
     rfd::FileDialog::new()
         .add_filter("Biblioteca (JSON)", &["json"])
         .set_title("Salvar biblioteca")
+        .set_file_name(default_name)
+        .save_file()
+}
+
+/// Escolhe onde salvar um backup ZIP.
+pub fn save_backup_dialog(default_name: &str) -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .add_filter("Backup (ZIP)", &["zip"])
+        .set_title("Salvar backup")
         .set_file_name(default_name)
         .save_file()
 }
@@ -138,6 +147,7 @@ const HTML_TEMPLATE: &str = r#"<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__TITLE__</title>
+<link rel="icon" type="image/svg+xml" href="__FAVICON__">
 <style>
   :root {
     --bg: __BG__;
@@ -312,6 +322,10 @@ pub fn export_html(presentation: &Presentation) -> String {
 
     HTML_TEMPLATE
         .replace("__TITLE__", &html_escape(title))
+        .replace(
+            "__FAVICON__",
+            &svg_data_uri(include_str!("../assets/brand/favicon.svg")),
+        )
         .replace("__BG__", &hex(palette.bg))
         .replace("__TITLE_COLOR__", &hex(palette.title))
         .replace("__BODY_COLOR__", &hex(palette.body))
@@ -320,11 +334,108 @@ pub fn export_html(presentation: &Presentation) -> String {
         .replace("__SLIDES__", &slides_html)
 }
 
+fn svg_data_uri(svg: &str) -> String {
+    let mut uri = String::from("data:image/svg+xml,");
+    for byte in svg.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            uri.push(char::from(byte));
+        } else {
+            uri.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    uri
+}
+
 /// Grava a exportação HTML em disco.
 pub fn write_html(path: &Path, presentation: &Presentation) -> Result<(), String> {
     let html = export_html(presentation);
     std::fs::write(path, html)
         .map_err(|err| format!("Não foi possível salvar “{}”: {err}", path.display()))
+}
+
+/// Cria um arquivo ZIP de backup a partir de diretórios/arquivos de origem.
+/// Retorna a quantidade de arquivos incluídos.
+pub fn write_backup_zip(path: &Path, roots: &[(String, PathBuf)]) -> Result<usize, String> {
+    let file = std::fs::File::create(path)
+        .map_err(|err| format!("Não foi possível criar \"{}\": {err}", path.display()))?;
+    let mut zip = zip::ZipWriter::new(file);
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    let mut count = 0usize;
+
+    fn add_file(
+        zip: &mut zip::ZipWriter<std::fs::File>,
+        options: zip::write::SimpleFileOptions,
+        src: &Path,
+        name: &str,
+        count: &mut usize,
+    ) -> Result<(), String> {
+        let mut f = std::fs::File::open(src)
+            .map_err(|err| format!("Não foi possível abrir \"{}\": {err}", src.display()))?;
+        zip.start_file(name.replace('\\', "/"), options)
+            .map_err(|err| format!("Não foi possível adicionar \"{name}\" ao backup: {err}"))?;
+        std::io::copy(&mut f, zip)
+            .map_err(|err| format!("Não foi possível ler \"{}\": {err}", src.display()))?;
+        *count += 1;
+        Ok(())
+    }
+
+    fn add_path(
+        zip: &mut zip::ZipWriter<std::fs::File>,
+        options: zip::write::SimpleFileOptions,
+        base: &Path,
+        src: &Path,
+        prefix: &str,
+        count: &mut usize,
+    ) -> Result<(), String> {
+        if src.is_dir() {
+            for entry in std::fs::read_dir(src)
+                .map_err(|err| format!("Não foi possível ler \"{}\": {err}", src.display()))?
+            {
+                let entry = entry.map_err(|err| {
+                    format!(
+                        "Não foi possível ler entrada em \"{}\": {err}",
+                        src.display()
+                    )
+                })?;
+                add_path(zip, options, base, &entry.path(), prefix, count)?;
+            }
+        } else if src.is_file() {
+            let rel = src
+                .strip_prefix(base)
+                .unwrap_or(src)
+                .to_string_lossy()
+                .to_string();
+            let name = if prefix.is_empty() {
+                rel
+            } else {
+                format!("{prefix}/{rel}")
+            };
+            add_file(zip, options, src, &name, count)?;
+        }
+        Ok(())
+    }
+
+    for (prefix, root) in roots {
+        if root.is_dir() {
+            add_path(&mut zip, options, root, root, prefix, &mut count)?;
+        } else if root.is_file() {
+            let file_name = root
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("arquivo");
+            let name = if prefix.is_empty() {
+                file_name.to_string()
+            } else {
+                format!("{prefix}/{file_name}")
+            };
+            add_file(&mut zip, options, root, &name, &mut count)?;
+        }
+    }
+
+    zip.finish()
+        .map_err(|err| format!("Não foi possível finalizar o backup: {err}"))?;
+    Ok(count)
 }
 
 #[cfg(test)]
@@ -378,13 +489,16 @@ mod tests {
     fn html_contains_slides_and_theme_colors() {
         let html = export_html(&Presentation::demo());
         assert!(html.starts_with("<!DOCTYPE html>"));
-        assert!(html.contains("Bem-vindo ao Slides"));
+        assert!(html.contains("Bem-vindo ao Catholic Lyrics"));
         assert!(html.contains("Qual é o seu estilo de apresentação?"));
         assert!(html.contains("--bg: #0f172a;"));
         assert!(html.contains("--accent: #f59e0b;"));
         assert!(html.contains("data-select"));
         assert!(html.contains("6/6"));
         assert!(html.contains("show(0);"));
+        assert!(html.contains("rel=\"icon\" type=\"image/svg+xml\""));
+        assert!(html.contains("data:image/svg+xml,%3Csvg"));
+        assert!(!html.contains("__FAVICON__"));
     }
 
     #[test]

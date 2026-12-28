@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use egui::{Color32, RichText, Stroke, StrokeKind, pos2, vec2};
 
-use crate::app::SlidesApp;
+use crate::app::CatholicLyricsApp;
 use crate::editor::{self, ACCENT_DARK, WARNING_COLOR};
 use crate::model::{NO_SECTION_LABEL, Severity, SlideKind, section_label};
 use crate::render;
@@ -21,7 +21,7 @@ const LINE: Color32 = Color32::from_rgb(0x3A, 0x3A, 0x3A);
 /// Desenha o modo apresentador completo, no layout da tela do apresentador
 /// do PowerPoint: slide atual à esquerda, próximo slide e anotações à
 /// direita, cronômetro/relógio no topo e navegação embaixo.
-pub fn show_presenter(app: &mut SlidesApp, ui: &mut egui::Ui) {
+pub fn show_presenter(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     // Mantém cronômetro e relógio atualizando.
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_millis(200));
@@ -165,7 +165,7 @@ fn format_hms(duration: std::time::Duration) -> String {
 }
 
 /// Atalhos globais do modo apresentador. Devolve `true` se pediu para sair.
-fn handle_keys(app: &mut SlidesApp, ctx: &egui::Context) -> bool {
+fn handle_keys(app: &mut CatholicLyricsApp, ctx: &egui::Context) -> bool {
     // Enquanto um campo de texto está em foco, as teclas editam o texto.
     if ctx.egui_wants_keyboard_input() {
         return false;
@@ -176,13 +176,21 @@ fn handle_keys(app: &mut SlidesApp, ctx: &egui::Context) -> bool {
             (
                 input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight)
                     || input.consume_key(egui::Modifiers::NONE, egui::Key::PageDown)
-                    || input.consume_key(egui::Modifiers::NONE, egui::Key::Space),
+                    || input.consume_key(egui::Modifiers::NONE, egui::Key::Space)
+                    || input.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
+                    || input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown)
+                    || input.consume_key(egui::Modifiers::NONE, egui::Key::N),
                 input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft)
-                    || input.consume_key(egui::Modifiers::NONE, egui::Key::PageUp),
+                    || input.consume_key(egui::Modifiers::NONE, egui::Key::PageUp)
+                    || input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
+                    || input.consume_key(egui::Modifiers::NONE, egui::Key::Backspace)
+                    || input.consume_key(egui::Modifiers::NONE, egui::Key::P),
                 input.consume_key(egui::Modifiers::NONE, egui::Key::Home),
                 input.consume_key(egui::Modifiers::NONE, egui::Key::End),
-                input.consume_key(egui::Modifiers::NONE, egui::Key::B),
-                input.consume_key(egui::Modifiers::NONE, egui::Key::F),
+                input.consume_key(egui::Modifiers::NONE, egui::Key::B)
+                    || input.consume_key(egui::Modifiers::NONE, egui::Key::Period),
+                input.consume_key(egui::Modifiers::NONE, egui::Key::F)
+                    || input.consume_key(egui::Modifiers::NONE, egui::Key::F5),
                 input.consume_key(egui::Modifiers::NONE, egui::Key::G),
                 input.consume_key(egui::Modifiers::COMMAND, egui::Key::E),
                 input.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
@@ -329,16 +337,19 @@ fn icon_button(ui: &mut egui::Ui, kind: IconKind, tip: &str) -> bool {
 
 /// Mostra a janela de exibição (segundo monitor / projetor).
 /// Devolve `true` se o usuário pediu para sair com Esc dentro dessa janela.
-fn show_stage(app: &mut SlidesApp, ctx: &egui::Context) -> bool {
+fn show_stage(app: &mut CatholicLyricsApp, ctx: &egui::Context) -> bool {
     if !app.presenter.stage_open {
         return false;
     }
 
     let stage_id = egui::ViewportId::from_hash_of("slides-stage");
     let title = if app.presentation.title.trim().is_empty() {
-        "Slides · Exibição".to_string()
+        "Catholic Lyrics · Exibição".to_string()
     } else {
-        format!("Slides · Exibição — {}", app.presentation.title.trim())
+        format!(
+            "Catholic Lyrics · Exibição — {}",
+            app.presentation.title.trim()
+        )
     };
     let builder = egui::ViewportBuilder::default()
         .with_title(title)
@@ -378,7 +389,7 @@ fn show_stage(app: &mut SlidesApp, ctx: &egui::Context) -> bool {
 }
 
 /// Painel direito: próximo slide e anotações ("Sem Anotações.").
-fn right_panel(app: &mut SlidesApp, ui: &mut egui::Ui) {
+fn right_panel(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     egui::Panel::right("presenter_right")
         .resizable(true)
         .default_size(380.0)
@@ -479,7 +490,7 @@ fn right_panel(app: &mut SlidesApp, ui: &mut egui::Ui) {
 
 /// Painel inferior em três colunas iguais: ferramentas à esquerda,
 /// navegação centrada e tamanho da fonte das anotações (A−/A+) à direita.
-fn bottom_bar(app: &mut SlidesApp, ui: &mut egui::Ui) {
+fn bottom_bar(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     egui::Panel::bottom("presenter_bottom")
         .frame(egui::Frame::new().fill(BG))
         .show(ui, |ui| {
@@ -505,7 +516,11 @@ fn bottom_bar(app: &mut SlidesApp, ui: &mut egui::Ui) {
                     if refresh_clicked {
                         app.presenter.refresh_active(&app.presentation);
                     }
-                    if icon_button(ui, IconKind::Blackout, "Tela preta (B) / mostrar slide") {
+                    if icon_button(
+                        ui,
+                        IconKind::Blackout,
+                        "Tela preta (B ou .) / mostrar slide",
+                    ) {
                         app.presenter.toggle_blackout();
                     }
                 });
@@ -560,7 +575,7 @@ fn bottom_bar(app: &mut SlidesApp, ui: &mut egui::Ui) {
 /// Substitui a tela do apresentador: cada miniatura pode ser clicada para
 /// ir direto para aquele slide (e fecha a grade). O slide atual fica com
 /// borda laranja e o número em laranja, como no PowerPoint.
-fn grid_panel(app: &mut SlidesApp, ui: &mut egui::Ui) {
+fn grid_panel(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     const HIGHLIGHT: Color32 = Color32::from_rgb(0xE8, 0x6B, 0x3A);
 
     egui::CentralPanel::default()
@@ -694,7 +709,7 @@ fn grid_panel(app: &mut SlidesApp, ui: &mut egui::Ui) {
 }
 
 /// Área principal: cronômetro/relógio no topo, seletor de arquivo e o slide atual em tela cheia.
-fn main_panel(app: &mut SlidesApp, ui: &mut egui::Ui) {
+fn main_panel(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     let mut pending_path: Option<PathBuf> = None;
     let mut pending_open = false;
 
@@ -826,7 +841,7 @@ fn main_panel(app: &mut SlidesApp, ui: &mut egui::Ui) {
 }
 
 /// Janela flutuante de edição ao vivo (antes era o painel central).
-fn edit_window(app: &mut SlidesApp, ctx: &egui::Context) {
+fn edit_window(app: &mut CatholicLyricsApp, ctx: &egui::Context) {
     let mut open = app.presenter.edit_open;
     egui::Window::new("Edição ao vivo")
         .open(&mut open)
@@ -839,7 +854,7 @@ fn edit_window(app: &mut SlidesApp, ctx: &egui::Context) {
 }
 
 /// Painel central: edição ao vivo do slide ativo + grade para pular para qualquer slide.
-fn edit_panel_body(app: &mut SlidesApp, ui: &mut egui::Ui) {
+fn edit_panel_body(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     if app.presentation.slides.is_empty() {
         ui.centered_and_justified(|ui| {
             ui.label("Nenhum slide para editar.");

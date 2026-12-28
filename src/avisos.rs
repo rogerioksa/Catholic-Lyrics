@@ -180,15 +180,15 @@ pub fn default_avisos_path() -> PathBuf {
 
 /// Desenha a tela de avisos ou imagem-relógio no viewport raiz; os controles
 /// ficam numa janela separada no monitor do operador.
-pub fn show_stage(app: &mut crate::app::SlidesApp, ui: &mut egui::Ui) {
+pub fn show_stage(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     let clock_mode = app.mode == crate::app::Mode::ImagemRelogio;
 
     if !app.avisos_stage_configured {
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(if clock_mode {
-            "Slides · Imagem e relógio".to_string()
+            "Catholic Lyrics · Imagem e relógio".to_string()
         } else {
-            "Slides · Avisos".to_string()
+            "Catholic Lyrics · Avisos".to_string()
         }));
         ctx.send_viewport_cmd(egui::ViewportCommand::Transparent(true));
         ctx.send_viewport_cmd(egui::ViewportCommand::SetMonitor(
@@ -223,7 +223,7 @@ pub fn show_stage(app: &mut crate::app::SlidesApp, ui: &mut egui::Ui) {
     }
 }
 
-fn draw_active_notice(app: &mut crate::app::SlidesApp, ui: &mut egui::Ui) {
+fn draw_active_notice(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
     let Some(item) = app.avisos.items.get(app.avisos_player.index()).cloned() else {
         show_stage_error(ui, "A lista de avisos está vazia.");
         return;
@@ -272,7 +272,7 @@ fn draw_active_notice(app: &mut crate::app::SlidesApp, ui: &mut egui::Ui) {
 }
 
 fn show_video_webview(
-    app: &mut crate::app::SlidesApp,
+    app: &mut crate::app::CatholicLyricsApp,
     ui: &mut egui::Ui,
     key: &str,
     source: Result<egui_webview::WebViewSource, String>,
@@ -457,10 +457,10 @@ fn show_stage_error(ui: &mut egui::Ui, message: &str) {
     });
 }
 
-fn show_controls(app: &mut crate::app::SlidesApp, ctx: &egui::Context) -> bool {
+fn show_controls(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) -> bool {
     let id = egui::ViewportId::from_hash_of("slides-avisos-control");
     let builder = egui::ViewportBuilder::default()
-        .with_title("Slides · Controle de avisos")
+        .with_title("Catholic Lyrics · Controle de avisos")
         .with_inner_size([460.0, 220.0])
         .with_min_inner_size([360.0, 180.0])
         .with_resizable(false)
@@ -531,7 +531,7 @@ fn show_controls(app: &mut crate::app::SlidesApp, ctx: &egui::Context) -> bool {
     exit
 }
 
-fn close_stage(app: &mut crate::app::SlidesApp, ctx: &egui::Context) {
+fn close_stage(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) {
     app.exit_avisos();
     ctx.send_viewport_cmd_to(
         egui::ViewportId::from_hash_of("slides-avisos-control"),
@@ -541,7 +541,7 @@ fn close_stage(app: &mut crate::app::SlidesApp, ctx: &egui::Context) {
     ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
     ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(true));
     ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(1160.0, 660.0)));
-    ctx.send_viewport_cmd(egui::ViewportCommand::Title("Slides".to_string()));
+    ctx.send_viewport_cmd(egui::ViewportCommand::Title("Catholic Lyrics".to_string()));
 }
 
 #[cfg(test)]

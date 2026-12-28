@@ -1,7 +1,7 @@
 //! Estado da aplicação e ações de alto nível (arquivos, navegação de modo, etc.).
 
-use std::path::Path;
-use std::path::PathBuf;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 #[cfg(not(windows))]
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -65,6 +65,8 @@ pub enum EditorTab {
     Sorteio,
     /// Configuração e início do bingo.
     Bingo,
+    /// Configurações do aplicativo e backup.
+    Configuracoes,
 }
 
 impl EditorTab {
@@ -77,6 +79,7 @@ impl EditorTab {
             EditorTab::Avisos => "Avisos",
             EditorTab::Sorteio => "Sorteio",
             EditorTab::Bingo => "Bingo",
+            EditorTab::Configuracoes => "Configurações",
         }
     }
 }
@@ -108,9 +111,15 @@ pub struct Toast {
 
 const TOAST_DURATION: Duration = Duration::from_secs(5);
 
-/// Aplicação Slides.
-/// Aplica??o principal do Slides.
-pub struct SlidesApp {
+#[derive(Clone, Debug)]
+pub struct LibraryExportDraft {
+    pub title: String,
+    pub kind: LibraryItemKind,
+    pub indices: Vec<usize>,
+}
+
+/// Estado e ações da aplicação Catholic Lyrics.
+pub struct CatholicLyricsApp {
     /// Apresenta??o atualmente aberta.
     pub presentation: Presentation,
     /// Caminho do arquivo associado (se houver).
@@ -121,6 +130,12 @@ pub struct SlidesApp {
     pub mode: Mode,
     /// Slide selecionado no editor.
     pub selected_slide: usize,
+    /// Slides selecionados na montagem (multi-seleção).
+    pub selected_slides: BTreeSet<usize>,
+    /// Âncora para seleção por Shift.
+    pub selection_anchor: usize,
+    /// Rascunho de exportação de slides selecionados para a biblioteca.
+    pub library_export: Option<LibraryExportDraft>,
     /// Alternativa pr?-visualizada no editor (para slides de sele??o).
     pub preview_option: Option<usize>,
     /// Estado do modo apresentador.
@@ -145,6 +160,8 @@ pub struct SlidesApp {
     pub library_selected: usize,
     /// Busca na biblioteca.
     pub library_query: String,
+    /// Categoria ativa na aba Biblioteca.
+    pub library_kind: LibraryItemKind,
     /// Se a janela da biblioteca est? vis?vel.
     pub show_library: bool,
     /// Aba ativa no editor.
@@ -288,7 +305,7 @@ fn current_year_month() -> (u32, u32) {
     (year, month)
 }
 
-impl SlidesApp {
+impl CatholicLyricsApp {
     /// Cria a aplicação a partir de uma apresentação carregada.
     pub fn new(
         cc: &eframe::CreationContext<'_>,
@@ -316,6 +333,9 @@ impl SlidesApp {
             dirty: false,
             mode: Mode::Editor,
             selected_slide: 0,
+            selected_slides: BTreeSet::new(),
+            selection_anchor: 0,
+            library_export: None,
             preview_option: None,
             presenter: PresenterState::start(&Presentation::default(), 0),
             pending_issues: None,
@@ -328,6 +348,7 @@ impl SlidesApp {
             library_dirty: false,
             library_selected: 0,
             library_query: String::new(),
+            library_kind: LibraryItemKind::Musica,
             show_library: false,
             editor_tab: EditorTab::default(),
             presentation_history: Vec::new(),
@@ -575,6 +596,9 @@ impl SlidesApp {
             .presentation
             .insert_slide(insert_at, Slide::new_normal(id));
         self.selected_slide = index;
+        self.selection_anchor = index;
+        self.selected_slides.clear();
+        self.selected_slides.insert(index);
         self.preview_option = None;
         self.dirty = true;
     }
@@ -586,41 +610,311 @@ impl SlidesApp {
         }
         if let Some(index) = self.presentation.duplicate_slide(self.selected_slide) {
             self.selected_slide = index;
+            self.selection_anchor = index;
+            self.selected_slides.clear();
+            self.selected_slides.insert(index);
             self.preview_option = None;
             self.dirty = true;
         }
     }
 
-    /// Remove o slide selecionado.
+    pub fn select_slide_only(&mut self, index: usize) {
+        if self.presentation.slides.is_empty() {
+            self.selected_slide = 0;
+            self.selected_slides.clear();
+            self.selection_anchor = 0;
+            return;
+        }
+        let index = index.min(self.presentation.slides.len() - 1);
+        self.selected_slide = index;
+        self.selection_anchor = index;
+        self.selected_slides.clear();
+        self.selected_slides.insert(index);
+        self.preview_option = None;
+    }
+
+    pub fn toggle_slide_selection(&mut self, index: usize) {
+        if self.presentation.slides.is_empty() {
+            return;
+        }
+        let index = index.min(self.presentation.slides.len() - 1);
+        if self.selected_slides.is_empty() {
+            self.selected_slides
+                .insert(self.selected_slide.min(self.presentation.slides.len() - 1));
+        }
+        if self.selected_slides.contains(&index) && self.selected_slides.len() > 1 {
+            self.selected_slides.remove(&index);
+            if self.selected_slide == index
+                && let Some(&next) = self.selected_slides.iter().next()
+            {
+                self.selected_slide = next;
+            }
+        } else {
+            self.selected_slides.insert(index);
+            self.selected_slide = index;
+        }
+        self.selection_anchor = index;
+        self.preview_option = None;
+    }
+
+    pub fn extend_slide_selection(&mut self, index: usize) {
+        if self.presentation.slides.is_empty() {
+            return;
+        }
+        let anchor = self
+            .selection_anchor
+            .min(self.presentation.slides.len() - 1);
+        let end = index.min(self.presentation.slides.len() - 1);
+        let start = anchor.min(end);
+        let stop = anchor.max(end);
+        self.selected_slides.clear();
+        for item in start..=stop {
+            self.selected_slides.insert(item);
+        }
+        self.selected_slide = end;
+        self.preview_option = None;
+    }
+
+    pub fn selected_slide_indices(&self) -> Vec<usize> {
+        let mut indices = if self.selected_slides.is_empty() {
+            vec![self.selected_slide]
+        } else {
+            self.selected_slides.iter().copied().collect()
+        };
+        indices.retain(|index| *index < self.presentation.slides.len());
+        if indices.is_empty() && !self.presentation.slides.is_empty() {
+            indices.push(self.selected_slide.min(self.presentation.slides.len() - 1));
+        }
+        indices
+    }
+
+    pub fn library_item_from_slides(
+        &self,
+        indices: &[usize],
+        kind: LibraryItemKind,
+    ) -> Option<LibraryItem> {
+        let mut indices = indices.to_vec();
+        indices.sort_unstable();
+        indices.dedup();
+        indices.retain(|index| *index < self.presentation.slides.len());
+        let first = self.presentation.slides.get(*indices.first()?)?;
+        let title = if !first.title.trim().is_empty() {
+            first.title.trim().to_string()
+        } else {
+            kind.label().to_string()
+        };
+        let mut blocks = Vec::new();
+        for index in indices {
+            if let Some(slide) = self.presentation.slides.get(index) {
+                let text = slide.body.trim();
+                if !text.is_empty() {
+                    blocks.push(text.to_string());
+                }
+            }
+        }
+        let mut item = LibraryItem::new(self.library.next_id(), kind);
+        item.title = title;
+        item.content = blocks.join("\n\n");
+        item.suggested_section = first.section.clone();
+        Some(item)
+    }
+
+    pub fn backup_project_files(&mut self) {
+        let default_name = format!(
+            "catholic-lyrics-backup-{}.zip",
+            crate::presenter::local_datetime_br()
+                .replace(':', "-")
+                .replace(' ', "_")
+        );
+        let Some(dest) = storage::save_backup_dialog(&default_name) else {
+            return;
+        };
+
+        let mut roots: Vec<(String, PathBuf)> = Vec::new();
+        let data_dir = crate::library::default_app_data_dir();
+        if data_dir.exists() {
+            roots.push(("CatholicLyrics".to_string(), data_dir));
+        }
+
+        if let Some(path) = &self.file_path
+            && path.exists()
+        {
+            roots.push(("apresentacao-atual".to_string(), path.clone()));
+        }
+
+        if roots.is_empty() {
+            self.toast("Nenhum arquivo encontrado para backup.".to_string(), true);
+            return;
+        }
+
+        match storage::write_backup_zip(&dest, &roots) {
+            Ok(count) => self.toast(
+                format!("Backup criado com {count} arquivo(s): {}", dest.display()),
+                false,
+            ),
+            Err(err) => self.toast(err, true),
+        }
+    }
+
+    pub fn save_selected_slides_as_library_item(
+        &mut self,
+        indices: &[usize],
+        kind: LibraryItemKind,
+        title: &str,
+    ) -> Result<PathBuf, String> {
+        let mut item = self
+            .library_item_from_slides(indices, kind)
+            .ok_or_else(|| "Selecione ao menos um slide para salvar.".to_string())?;
+        if !title.trim().is_empty() {
+            item.title = title.trim().to_string();
+        }
+        let base_dir = crate::library::default_library_base_dir();
+        let mut path = crate::library::library_item_path(&base_dir, kind, &item.title);
+        if path.exists() {
+            let stem = path
+                .file_stem()
+                .and_then(|name| name.to_str())
+                .unwrap_or("item")
+                .to_string();
+            let mut n = 2usize;
+            loop {
+                let candidate = path
+                    .parent()
+                    .unwrap_or(&base_dir)
+                    .join(format!("{stem}-{n}.json"));
+                if !candidate.exists() {
+                    path = candidate;
+                    break;
+                }
+                n += 1;
+            }
+        }
+        crate::library::save_library_item_file(&path, &item)?;
+
+        // Mantém a biblioteca em memória atualizada.
+        let mut loaded = item.clone();
+        loaded.kind = kind;
+        let exists = self.library.items.iter().any(|existing| {
+            existing.title.trim() == loaded.title.trim() && existing.kind == loaded.kind
+        });
+        if !exists {
+            self.library.items.push(loaded);
+            self.library_dirty = false;
+        }
+        Ok(path)
+    }
+
+    pub fn is_slide_selected(&self, index: usize) -> bool {
+        if self.selected_slides.is_empty() {
+            self.selected_slide == index
+        } else {
+            self.selected_slides.contains(&index)
+        }
+    }
+
+    /// Remove o(s) slide(s) selecionado(s).
     pub fn remove_slide(&mut self) {
         if self.presentation.slides.is_empty() {
             return;
         }
-        if self
-            .presentation
-            .remove_slide(self.selected_slide)
-            .is_some()
-        {
-            self.selected_slide = self
-                .selected_slide
-                .min(self.presentation.slides.len().saturating_sub(1));
+        let mut indices = self.selected_slide_indices();
+        if indices.is_empty() {
+            return;
+        }
+        indices.sort_unstable();
+        indices.reverse();
+        let mut removed = false;
+        for index in indices {
+            if self.presentation.remove_slide(index).is_some() {
+                removed = true;
+            }
+        }
+        if removed {
+            if self.presentation.slides.is_empty() {
+                self.selected_slide = 0;
+                self.selection_anchor = 0;
+                self.selected_slides.clear();
+            } else {
+                let next = self
+                    .selected_slide
+                    .min(self.presentation.slides.len().saturating_sub(1));
+                self.select_slide_only(next);
+            }
             self.preview_option = None;
             self.dirty = true;
         }
     }
 
     /// Move o slide selecionado `delta` posições.
+    /// Quando o slide faz parte de um grupo, move o grupo inteiro.
     pub fn move_slide(&mut self, delta: i32) {
-        if self.presentation.slides.is_empty() {
+        if self.presentation.slides.is_empty() || delta == 0 {
             return;
         }
-        if let Some(new_index) = self.presentation.move_slide(self.selected_slide, delta)
-            && new_index != self.selected_slide
-        {
-            self.selected_slide = new_index;
-            self.preview_option = None;
-            self.dirty = true;
+        let groups = crate::model::group_slides(&self.presentation.slides);
+        let Some(group) = groups
+            .iter()
+            .find(|group| group.indices.contains(&self.selected_slide))
+            .cloned()
+        else {
+            return;
+        };
+
+        if group.indices.len() <= 1 {
+            if let Some(new_index) = self.presentation.move_slide(self.selected_slide, delta)
+                && new_index != self.selected_slide
+            {
+                self.selected_slide = new_index;
+                self.selection_anchor = new_index;
+                self.selected_slides.clear();
+                self.selected_slides.insert(new_index);
+                self.preview_option = None;
+                self.dirty = true;
+            }
+            return;
         }
+
+        let start = *group.indices.first().unwrap_or(&self.selected_slide);
+        let end = *group.indices.last().unwrap_or(&self.selected_slide);
+        let block_len = end - start + 1;
+        let selected_offset = self.selected_slide.saturating_sub(start);
+
+        let target_start = if delta < 0 {
+            if start == 0 {
+                return;
+            }
+            let prev_index = start - 1;
+            groups
+                .iter()
+                .find(|candidate| candidate.indices.contains(&prev_index))
+                .and_then(|candidate| candidate.indices.first().copied())
+                .unwrap_or(prev_index)
+        } else {
+            if end + 1 >= self.presentation.slides.len() {
+                return;
+            }
+            let next_index = end + 1;
+            let next_group = groups
+                .iter()
+                .find(|candidate| candidate.indices.contains(&next_index));
+            let next_len = next_group
+                .map(|candidate| candidate.indices.len())
+                .unwrap_or(1);
+            start + next_len
+        };
+
+        let block: Vec<_> = self.presentation.slides.drain(start..=end).collect();
+        let insert_at = target_start.min(self.presentation.slides.len());
+        for (offset, slide) in block.into_iter().enumerate() {
+            self.presentation.slides.insert(insert_at + offset, slide);
+        }
+
+        self.selected_slide = insert_at + selected_offset.min(block_len.saturating_sub(1));
+        self.selection_anchor = self.selected_slide;
+        self.selected_slides.clear();
+        self.selected_slides.insert(self.selected_slide);
+        self.preview_option = None;
+        self.dirty = true;
     }
 
     /// Move o slide de `from` para a posição final `to` (usado pelo
@@ -949,12 +1243,7 @@ impl SlidesApp {
 
     /// Arquivo do histórico de apresentações, ao lado do executável.
     fn history_path() -> PathBuf {
-        if let Ok(exe) = std::env::current_exe() {
-            if let Some(dir) = exe.parent() {
-                return dir.join("historico.json");
-            }
-        }
-        PathBuf::from("historico.json")
+        crate::library::default_app_data_dir().join("historico.json")
     }
 
     /// Carrega as últimas apresentações projetadas (máx. 5), se existirem.
@@ -1290,6 +1579,75 @@ impl SlidesApp {
         self.library.search(&self.library_query)
     }
 
+    pub fn library_search_results_for_kind(&self, kind: LibraryItemKind) -> Vec<usize> {
+        self.library
+            .search(&self.library_query)
+            .into_iter()
+            .filter(|&index| {
+                self.library
+                    .items
+                    .get(index)
+                    .is_some_and(|item| item.kind == kind)
+            })
+            .collect()
+    }
+
+    pub fn ensure_library_selection_for_kind(&mut self) {
+        let indices = self.library_search_results_for_kind(self.library_kind);
+        if indices.is_empty() {
+            return;
+        }
+        if !indices.contains(&self.library_selected) {
+            self.library_selected = indices[0];
+        }
+    }
+
+    pub fn missa_files(&self) -> Vec<PathBuf> {
+        let mut roots = vec![
+            crate::library::default_library_base_dir().join("missas"),
+            crate::library::default_app_data_dir().join("missas"),
+        ];
+        if let Some(path) = &self.file_path
+            && let Some(parent) = path.parent()
+        {
+            roots.push(parent.join("missas"));
+        }
+        roots.sort();
+        roots.dedup();
+
+        fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    collect(&path, out);
+                } else if path
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+                {
+                    out.push(path);
+                }
+            }
+        }
+
+        let mut files = Vec::new();
+        for root in roots {
+            collect(&root, &mut files);
+        }
+        files.sort_by(|a, b| {
+            let an = a.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            let bn = b.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            an.to_lowercase()
+                .cmp(&bn.to_lowercase())
+                .then_with(|| a.cmp(b))
+        });
+        files.dedup();
+        files
+    }
+
     /// Importa vários PPT/PPTX em lote e salva cada um como JSON de biblioteca.
     /// Abre um arquivo JSON ou importa um PowerPoint (.pptx/.ppt) arrastado e solto
     /// sobre a janela.
@@ -1361,7 +1719,7 @@ impl SlidesApp {
     }
 }
 
-impl eframe::App for SlidesApp {
+impl eframe::App for CatholicLyricsApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.handle_dropped_files(&ctx);
@@ -1381,7 +1739,7 @@ impl eframe::App for SlidesApp {
     }
 }
 
-/// Aplica o visual escuro e espaçamentos padrão do Slides.
+/// Aplica o visual escuro e espaçamentos padrão do Catholic Lyrics.
 pub fn configure_style(ctx: &egui::Context) {
     let theme = egui::Theme::Dark;
     ctx.set_theme(egui::ThemePreference::Dark);
@@ -1494,13 +1852,16 @@ mod tests {
     use crate::model::SlideKind;
 
     /// Cria um estado de aplicação sem GUI para testar as ações de alto nível.
-    fn app_fixture() -> SlidesApp {
-        SlidesApp {
+    fn app_fixture() -> CatholicLyricsApp {
+        CatholicLyricsApp {
             presentation: Presentation::demo(),
             file_path: None,
             dirty: false,
             mode: Mode::Editor,
             selected_slide: 0,
+            selected_slides: BTreeSet::new(),
+            selection_anchor: 0,
+            library_export: None,
             preview_option: None,
             presenter: PresenterState::start(&Presentation::default(), 0),
             pending_issues: None,
@@ -1513,6 +1874,7 @@ mod tests {
             library_dirty: false,
             library_selected: 0,
             library_query: String::new(),
+            library_kind: LibraryItemKind::Musica,
             show_library: false,
             editor_tab: EditorTab::default(),
             presentation_history: Vec::new(),
@@ -1610,7 +1972,7 @@ mod tests {
     #[test]
     fn images_dir_for_source_uses_library_month_folder() {
         let source = Path::new("Missa de Domingo.pptx");
-        let images = SlidesApp::images_dir_for_source(source);
+        let images = CatholicLyricsApp::images_dir_for_source(source);
         assert_eq!(
             images.file_name().and_then(|name| name.to_str()),
             Some("missa-de-domingo_slides")

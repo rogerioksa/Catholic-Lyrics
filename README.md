@@ -1,6 +1,8 @@
-# Slides
+# Catholic Lyrics
 
-Aplicativo desktop em **Rust** para **construir e exibir apresentações**, com editor visual,
+![Marca Catholic Lyrics](assets/brand/logo.png)
+
+Aplicativo desktop em **Rust** para organizar letras católicas e **construir e exibir apresentações**, com editor visual,
 modo apresentador em **dois monitores**, slides de **seleção de alternativas** (como o
 “Mistério da Fé” em uma missa), **seções da celebração** (Ritos Iniciais · Liturgia da Palavra ·
 Liturgia Eucarística · Ritos Finais), **importação do PowerPoint** (`.pptx` e `.ppt`), correção de
@@ -92,6 +94,7 @@ e pode ser aberta diretamente no navegador.
 
 **Arquivos**
 - Apresentações em JSON legível (`schema: 1`), com valores padrão para campos omitidos.
+- Na primeira execução, cria `biblioteca/` (músicas, orações, preces, avisos e módulos) e `missas/`, além de `historico.json`; arquivos existentes nunca são substituídos.
 - **Importação do PowerPoint**: `.pptx` lido nativamente (texto de cada slide, tabelas e notas); `.ppt` (formato antigo) convertido automaticamente via Microsoft PowerPoint (Windows) ou LibreOffice. Slides sem texto (só imagens/objetos) são ignorados e relatados. Os slides importados já são classificados nas seções da estrutura escolhida.
 - Exportação HTML autossuficiente (navegação por setas, tela preta, tela cheia e opções clicáveis).
 
@@ -122,10 +125,10 @@ cargo run -- apresentar exemplos/modelo.json
 
 # Build otimizado
 cargo build --release
-.\target\release\slides.exe
+.\target\release\catholic-lyrics.exe
 ```
 
-O binário gerado é `target/release/slides.exe` (Windows) ou `target/release/slides` (Linux/macOS).
+O binário gerado é `target/release/catholic-lyrics.exe` (Windows) ou `target/release/catholic-lyrics` (Linux/macOS).
 
 ---
 
@@ -133,18 +136,18 @@ O binário gerado é `target/release/slides.exe` (Windows) ou `target/release/sl
 
 ```
 USO:
-    slides [ARQUIVO.json]                     Abre o editor (com a apresentação do arquivo, se informado)
-    slides apresentar [ARQUIVO.json]          Abre direto no modo apresentador
-    slides importar ARQUIVO.pptx [SAIDA.json] [--estrutura padrao|alternativo|completo]
+    catholic-lyrics [ARQUIVO.json]            Abre o editor (com a apresentação do arquivo, se informado)
+    catholic-lyrics apresentar [ARQUIVO.json] Abre direto no modo apresentador
+    catholic-lyrics importar ARQUIVO.pptx [SAIDA.json] [--estrutura padrao|alternativo|completo]
                                                Importa uma apresentação do PowerPoint (.pptx ou .ppt)
                                                e salva em JSON (padrão: mesmo nome, extensão .json)
-    slides estrutura ARQUIVO.json [padrao|alternativo|completo] [SAIDA.json]
+    catholic-lyrics estrutura ARQUIVO.json [padrao|alternativo|completo] [SAIDA.json]
                                                Reclassifica os slides nas seções da estrutura escolhida
-    slides exemplo [ARQUIVO.json]             Salva o modelo demonstrativo (padrão: exemplo.json) e sai
-    slides exportar-html ARQUIVO.json [SAIDA.html]
+    catholic-lyrics exemplo [ARQUIVO.json]    Salva o modelo demonstrativo (padrão: exemplo.json) e sai
+    catholic-lyrics exportar-html ARQUIVO.json [SAIDA.html]
                                                Exporta a apresentação como página HTML e sai
-    slides --help | -h                        Mostra esta ajuda
-    slides --version | -V                     Mostra a versão
+    catholic-lyrics --help | -h               Mostra esta ajuda
+    catholic-lyrics --version | -V            Mostra a versão
 
 SEÇÕES DA CELEBRAÇÃO (estruturas):
     padrao (padrão)   Ritos Iniciais · Liturgia Eucarística · Ritos Finais
@@ -162,23 +165,23 @@ Exemplos:
 
 ```powershell
 # Gera o arquivo de modelo
-.\target\release\slides.exe exemplo exemplos\modelo.json
+.\target\release\catholic-lyrics.exe exemplo exemplos\modelo.json
 
 # Importa uma apresentação do PowerPoint (pptx ou ppt) — estrutura padrão
-.\target\release\slides.exe importar "G:\Meu Drive\MISSAS\2026\4º DOMINGO DA PÁSCOA - 26 de ABRIL de 2026 (ANO A).ppt" exemplos\4-domingo-da-pascoa-2026.json
+.\target\release\catholic-lyrics.exe importar "G:\Meu Drive\MISSAS\2026\4º DOMINGO DA PÁSCOA - 26 de ABRIL de 2026 (ANO A).ppt" exemplos\4-domingo-da-pascoa-2026.json
 
 # Importa usando a estrutura alternativa (ou completa)
-.\target\release\slides.exe importar missa.pptx missa-alternativa.json --estrutura alternativo
-.\target\release\slides.exe importar missa.pptx missa-completa.json --estrutura completo
+.\target\release\catholic-lyrics.exe importar missa.pptx missa-alternativa.json --estrutura alternativo
+.\target\release\catholic-lyrics.exe importar missa.pptx missa-completa.json --estrutura completo
 
 # Reclassifica um JSON existente usando outra estrutura
-.\target\release\slides.exe estrutura exemplos\4-domingo-da-pascoa-2026.json completo outro.json
+.\target\release\catholic-lyrics.exe estrutura exemplos\4-domingo-da-pascoa-2026.json completo outro.json
 
 # Gera o HTML com o mesmo nome base
-.\target\release\slides.exe exportar-html exemplos\modelo.json
+.\target\release\catholic-lyrics.exe exportar-html exemplos\modelo.json
 
 # Gera o HTML com nome explícito
-.\target\release\slides.exe exportar-html exemplos\modelo.json saida\apresentacao.html
+.\target\release\catholic-lyrics.exe exportar-html exemplos\modelo.json saida\apresentacao.html
 ```
 
 No Windows o executável é compilado como aplicativo de interface gráfica
@@ -205,7 +208,7 @@ quando executado a partir de um terminal a saída é anexada ao console existent
 **Abas do editor:** **Principal**, **Montagem**, **Biblioteca** e **Sobre** (o modo apresentação é
 aberto pelo botão **Apresentar (F5)**, no topo).
 
-- **Principal** (página rolável): explicação breve do aplicativo (“O que é o Slides”), cartões de
+- **Principal** (página rolável): explicação breve do aplicativo (“O que é Catholic Lyrics”), cartões de
   visão geral (slides, biblioteca, estrutura, tema) e **histórico das últimas 5 apresentações
   projetadas** (título, data/hora e nº de slides; clique reabre o arquivo — fica em
   `historico.json` ao lado do executável).
@@ -261,8 +264,8 @@ slides de seleção é possível pré-visualizar cada alternativa pelos botões 
 2. Pressione **Windows + P** e escolha **Estender** (e **não** *Duplicar*: em *Duplicar* as duas
    telas mostram a mesma coisa).
 3. No editor, clique em **Apresentar (F5)**.
-4. A janela **Slides** (controle) permanece no seu monitor, maximizada; a janela
-   **Slides · Exibição** abre em tela cheia sem bordas (por padrão, no segundo monitor).
+4. A janela **Catholic Lyrics** (controle) permanece no seu monitor, maximizada; a janela
+   **Catholic Lyrics · Exibição** abre em tela cheia sem bordas (por padrão, no segundo monitor).
 5. Tecla **F** alterna a exibição entre tela cheia no monitor e janela flutuante.
 
 > No Linux/macOS o princípio é o mesmo: estenda a área de trabalho antes de apresentar.
@@ -431,7 +434,7 @@ Final.*
 
 ## Validação antes de apresentar
 
-Ao clicar em **Apresentar (F5)**, o Slides valida a apresentação. Se houver problemas, uma janela
+Ao clicar em **Apresentar (F5)**, Catholic Lyrics valida a apresentação. Se houver problemas, uma janela
 “Antes de apresentar” lista cada ponto com sua localização, permitindo **Ir para** o slide,
 **Corrigir agora** ou **Apresentar mesmo assim**.
 
@@ -453,14 +456,14 @@ Ao clicar em **Apresentar (F5)**, o Slides valida a apresentação. Se houver pr
 ```json
 {
   "schema": 1,
-  "title": "Bem-vindo ao Slides",
-  "author": "Slides",
+  "title": "Bem-vindo ao Catholic Lyrics",
+  "author": "Catholic Lyrics",
   "theme": "noite",
   "structure": "padrao",
   "slides": [
     {
       "id": 1,
-      "title": "Bem-vindo ao Slides",
+      "title": "Bem-vindo ao Catholic Lyrics",
       "body": "Um jeito simples e seguro de criar\ne apresentar slides em dois monitores.",
       "kind": "normal",
       "options": [],
@@ -522,7 +525,7 @@ O que é importado de cada slide:
   o slide tiver duas ou mais caixas de texto, a primeira caixa curta (uma linha, até 80 caracteres)
   vira o título; caso contrário o texto todo vai para o corpo.
 - **Texto**: todas as formas de texto (`p:sp`), inclusive dentro de grupos (`p:grpSp`), com uma
-  linha do Slides para cada parágrafo (`a:p`), quebras de linha (`a:br`) preservadas e campos
+  linha de Catholic Lyrics para cada parágrafo (`a:p`), quebras de linha (`a:br`) preservadas e campos
   automáticos (`a:fld`) ignorados.
 - **Tabelas** (`a:tbl`): cada linha da tabela vira uma linha de texto com as células separadas por
   `·`.
@@ -540,7 +543,7 @@ automaticamente para `.pptx`:
 1. Microsoft PowerPoint via COM no Windows (presente na máquina, sem interação do usuário);
 2. LibreOffice (`soffice`/`libreoffice`) em qualquer plataforma, se instalado.
 
-Se nenhum conversor estiver disponível, o Slides mostra uma mensagem pedindo para salvar o arquivo
+Se nenhum conversor estiver disponível, Catholic Lyrics mostra uma mensagem pedindo para salvar o arquivo
 como `.pptx` no PowerPoint. Arquivos `.pptx` protegidos por senha também são OLE e recebem uma
 mensagem específica (um `.pptx` válido é um ZIP).
 
@@ -579,7 +582,7 @@ Salvo em exemplos\4-domingo-da-pascoa-2026.json
 ```
 src/
 ├── main.rs            Ponto de entrada, parsing da CLI, criação da janela eframe
-├── lib.rs             Declaração dos módulos (biblioteca `slides`)
+├── lib.rs             Declaração dos módulos (biblioteca `catholic_lyrics`)
 ├── cli.rs             Parsing e testes dos argumentos de linha de comando
 ├── model.rs          Presentation, Slide, SlideKind, seções/estruturas (StructurePreset,
 │                      classify_section, apply_structure), validação e modelo demonstrativo
@@ -588,7 +591,7 @@ src/
 │                      seleção, blackout, tela de exibição) — sem dependência de GUI
 ├── render.rs         Desenho dos slides com o Painter do egui (exibição, pré-visualizações,
 │                      ajuste automático do tamanho do texto)
-├── app.rs             SlidesApp: estado global, ações (novo/abrir/salvar/exportar/slides),
+├── app.rs             SlidesApp: estado global, ações (novo/abrir/salvar/exportar/apresentações),
 │                      validação, toasts e implementação de eframe::App
 ├── editor.rs         Interface do editor (barra, lista de slides, formulário, modais, ajuda)
 ├── presenter.rs      Interface do modo apresentador (barra de controle, painéis, janela de
@@ -653,7 +656,7 @@ A suíte tem **106 testes** cobrindo:
   guardam letras de música dentro de objetos WordPerfect/OLE), equações, SmartArt e animações não
   são representados. Slides sem texto são ignorados e contabilizados no relatório.
 - Slides de seleção do PowerPoint (por exemplo, as três versões do *Mistério da Fé*, uma por
-  slide) viram slides normais separados; para transformá-los em um slide de seleção do Slides,
+  slide) viram slides normais separados; para transformá-los em um slide de seleção do Catholic Lyrics,
   altere o tipo para “Seleção de alternativas” no editor e preencha as alternativas.
 - A conversão de `.ppt` antigo depende do Microsoft PowerPoint (via PowerShell/COM, no Windows) ou
   do LibreOffice. Sem nenhum dos dois, salve o arquivo como `.pptx` antes de importar.

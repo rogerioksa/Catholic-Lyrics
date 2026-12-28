@@ -3,7 +3,7 @@
 use egui::{Color32, RichText, StrokeKind, pos2};
 use std::path::Path;
 
-use crate::app::{EditorTab, SlidesApp};
+use crate::app::{CatholicLyricsApp, EditorTab};
 use crate::library::LibraryItemKind;
 use crate::model::{
     NO_SECTION_LABEL, SECTION_OPTIONS, Severity, Slide, SlideKind, StructurePreset, ValidationIssue,
@@ -38,7 +38,7 @@ pub fn show_issue(ui: &mut egui::Ui, issue: &ValidationIssue) {
 }
 
 /// Desenha a interface completa do editor.
-pub fn show_editor(app: &mut SlidesApp, ui: &mut egui::Ui) {
+pub fn show_editor(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     handle_shortcuts(app, ui.ctx());
     top_bar(app, ui);
 
@@ -50,6 +50,7 @@ pub fn show_editor(app: &mut SlidesApp, ui: &mut egui::Ui) {
         EditorTab::Avisos => tab_avisos(app, ui),
         EditorTab::Sorteio => tab_sorteio(app, ui),
         EditorTab::Bingo => tab_bingo(app, ui),
+        EditorTab::Configuracoes => tab_configuracoes(app, ui),
     }
 
     pending_action_modal(app, ui.ctx());
@@ -57,7 +58,7 @@ pub fn show_editor(app: &mut SlidesApp, ui: &mut egui::Ui) {
     help_window(app, ui.ctx());
 }
 
-fn handle_shortcuts(app: &mut SlidesApp, ctx: &egui::Context) {
+fn handle_shortcuts(app: &mut CatholicLyricsApp, ctx: &egui::Context) {
     let (new, save_as, save, open, present) = ctx.input_mut(|input| {
         let save_as = input.consume_key(
             egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
@@ -88,12 +89,21 @@ fn handle_shortcuts(app: &mut SlidesApp, ctx: &egui::Context) {
     }
 }
 
-fn top_bar(app: &mut SlidesApp, ui: &mut egui::Ui) {
+fn top_bar(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     egui::Panel::top("editor_top").show(ui, |ui| {
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Slides").size(24.0).strong().color(ACCENT));
-            ui.label(RichText::new("• projeção e celebrações").weak());
+            ui.add(
+                egui::Image::new(egui::include_image!("../assets/brand/favicon.png"))
+                    .fit_to_exact_size(egui::vec2(28.0, 28.0)),
+            );
+            ui.label(
+                RichText::new("Catholic Lyrics")
+                    .size(24.0)
+                    .strong()
+                    .color(ACCENT),
+            );
+            ui.label(RichText::new("• letras e celebrações").weak());
             ui.separator();
 
             for tab in [
@@ -108,7 +118,8 @@ fn top_bar(app: &mut SlidesApp, ui: &mut egui::Ui) {
                     app.editor_tab = tab;
                 }
             }
-            ui.menu_button("Avisos", |ui| {
+            ui.menu_button("Festas", |ui| {
+                ui.label(RichText::new("Avisos").strong());
                 if ui.button("Montar avisos").clicked() {
                     app.editor_tab = EditorTab::Avisos;
                     ui.close();
@@ -129,8 +140,9 @@ fn top_bar(app: &mut SlidesApp, ui: &mut egui::Ui) {
                     app.start_image_clock();
                     ui.close();
                 }
-            });
-            ui.menu_button("Sorteio e Bingo", |ui| {
+
+                ui.separator();
+                ui.label(RichText::new("Sorteio e Bingo").strong());
                 if ui.button("Configurar Sorteio").clicked() {
                     app.editor_tab = EditorTab::Sorteio;
                     ui.close();
@@ -162,6 +174,17 @@ fn top_bar(app: &mut SlidesApp, ui: &mut egui::Ui) {
                 .clicked()
             {
                 app.editor_tab = EditorTab::Sobre;
+            }
+            let config_selected = app.editor_tab == EditorTab::Configuracoes;
+            if ui
+                .add(
+                    egui::Button::new(RichText::new(EditorTab::Configuracoes.label()).strong())
+                        .selected(config_selected),
+                )
+                .on_hover_text("Backup e configurações do Catholic Lyrics")
+                .clicked()
+            {
+                app.editor_tab = EditorTab::Configuracoes;
             }
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -252,15 +275,20 @@ fn top_bar(app: &mut SlidesApp, ui: &mut egui::Ui) {
     });
 }
 
-fn tab_principal(app: &mut SlidesApp, ui: &mut egui::Ui) {
+fn tab_principal(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     egui::CentralPanel::default().show(ui, |ui| {
         egui::ScrollArea::vertical().id_salt("principal_scroll").auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(18.0);
-            ui.label(RichText::new("Bem-vindo ao Slides").size(30.0).strong().color(ACCENT));
+            ui.label(
+                RichText::new("Bem-vindo ao Catholic Lyrics")
+                    .size(30.0)
+                    .strong()
+                    .color(ACCENT),
+            );
             ui.label(RichText::new("Monte a celebração, cadastre músicas/orações e projete com segurança.").size(16.0).weak());
             ui.add_space(12.0);
             ui.group(|ui| {
-                ui.label(RichText::new("O que é o Slides").strong());
+                ui.label(RichText::new("O que é Catholic Lyrics").strong());
                 ui.label(
                     "Um construtor e apresentador de celebrações: monte a apresentação, cadastre músicas, orações e preces na biblioteca para reutilizar, importe arquivos do PowerPoint (.pptx/.ppt — como texto ou como imagens) e projete em dois monitores, com tela do apresentador (próximo slide, notas e grade de miniaturas).",
                 );
@@ -323,7 +351,7 @@ fn tab_principal(app: &mut SlidesApp, ui: &mut egui::Ui) {
 }
 
 /// Aba Montagem em tela cheia: lista de slides à esquerda, edição/preview à direita.
-fn tab_montagem(app: &mut SlidesApp, ui: &mut egui::Ui) {
+fn tab_montagem(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     egui::Panel::left("editor_slides")
         .resizable(true)
         .default_size(330.0)
@@ -334,9 +362,10 @@ fn tab_montagem(app: &mut SlidesApp, ui: &mut egui::Ui) {
     egui::CentralPanel::default().show(ui, |ui| {
         slide_editor_body(app, ui);
     });
+    library_export_window(app, ui.ctx());
 }
 
-fn tab_avisos(app: &mut SlidesApp, ui: &mut egui::Ui) {
+fn tab_avisos(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     egui::CentralPanel::default().show(ui, |ui| {
         ui.add_space(8.0);
         ui.horizontal_wrapped(|ui| {
@@ -572,7 +601,7 @@ fn tab_avisos(app: &mut SlidesApp, ui: &mut egui::Ui) {
     });
 }
 
-fn tab_sorteio(app: &mut SlidesApp, ui: &mut egui::Ui) {
+fn tab_sorteio(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     egui::CentralPanel::default().show(ui, |ui| {
         ui.heading("Sorteio numérico");
         ui.label(
@@ -706,7 +735,7 @@ fn tab_sorteio(app: &mut SlidesApp, ui: &mut egui::Ui) {
     });
 }
 
-fn tab_bingo(app: &mut SlidesApp, ui: &mut egui::Ui) {
+fn tab_bingo(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     egui::CentralPanel::default().show(ui, |ui| {
         ui.heading("Bingo");
         ui.label("Faixa 1–90, sem repetição. Escolha chamada automática pelo sistema ou entrada manual.");
@@ -766,11 +795,58 @@ fn tab_bingo(app: &mut SlidesApp, ui: &mut egui::Ui) {
     });
 }
 
-fn tab_sobre(app: &mut SlidesApp, ui: &mut egui::Ui) {
+fn tab_configuracoes(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
+    egui::CentralPanel::default().show(ui, |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt("configuracoes_scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.add_space(8.0);
+                ui.heading("Configurações");
+                ui.weak("Gerencie backups dos dados do Catholic Lyrics.");
+                ui.add_space(12.0);
+
+                ui.group(|ui| {
+                    ui.label(RichText::new("Backup").strong());
+                    ui.add_space(4.0);
+                    let data_dir = crate::library::default_app_data_dir();
+                    ui.label("Inclui os arquivos da pasta de dados do aplicativo:");
+                    ui.monospace(data_dir.display().to_string());
+                    ui.add_space(4.0);
+                    ui.label(
+                        "Conteúdo típico: biblioteca, missas, histórico, avisos e configurações.",
+                    );
+                    if let Some(path) = &app.file_path {
+                        ui.add_space(4.0);
+                        ui.label(format!(
+                            "A apresentação atual também será incluída: {}",
+                            path.display()
+                        ));
+                    }
+                    ui.add_space(8.0);
+                    if ui
+                        .button("Criar backup (.zip)")
+                        .on_hover_text("Gera um arquivo ZIP com os dados do projeto")
+                        .clicked()
+                    {
+                        app.backup_project_files();
+                    }
+                });
+                ui.add_space(18.0);
+            });
+    });
+}
+
+fn tab_sobre(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     egui::CentralPanel::default().show(ui, |ui| {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(18.0);
-            ui.label(RichText::new("Sobre o Slides").size(30.0).strong().color(ACCENT));
+            ui.label(
+                RichText::new("Sobre Catholic Lyrics")
+                    .size(30.0)
+                    .strong()
+                    .color(ACCENT),
+            );
             ui.add_space(6.0);
             ui.weak(format!("Versão {}", env!("CARGO_PKG_VERSION")));
 
@@ -778,7 +854,7 @@ fn tab_sobre(app: &mut SlidesApp, ui: &mut egui::Ui) {
             ui.group(|ui| {
                 ui.label(RichText::new("O sistema").strong());
                 ui.label(
-                    "O Slides é um construtor e apresentador de apresentações para celebrações (missas), em Rust para Windows: monta apresentações em JSON com estrutura de seções (Ritos Iniciais, Liturgia da Palavra/Eucarística, Ritos Finais), mantém uma biblioteca reutilizável de músicas, orações e preces, importa PowerPoint (.pptx/.ppt) como texto ou como imagens dos slides e projeta em dois monitores com tela do apresentador (slide atual, próximo slide, notas, cronômetro e grade de miniaturas).",
+                    "Catholic Lyrics ajuda a organizar letras, orações e apresentações de celebrações: monta apresentações em JSON com estrutura de seções, mantém uma biblioteca reutilizável de músicas, orações e preces, importa PowerPoint (.pptx/.ppt) como texto ou imagens e projeta em dois monitores com tela do apresentador.",
                 );
             });
 
@@ -814,11 +890,10 @@ fn tab_sobre(app: &mut SlidesApp, ui: &mut egui::Ui) {
 
             ui.add_space(12.0);
             ui.group(|ui| {
-                ui.label(RichText::new("Versões e schema").strong());
-                ui.monospace(format!(
-                    "Versão da aplicação / compilação: {}",
-                    env!("CARGO_PKG_VERSION")
-                ));
+                ui.label(RichText::new("Versões").strong());
+                ui.monospace(format!("Versão atual: {}", env!("CARGO_PKG_VERSION")));
+                ui.monospace(format!("Compilador: {}", env!("RUSTC_VERSION")));
+                ui.add_space(6.0);
                 ui.monospace(format!(
                     "Schema das apresentações: {}",
                     crate::model::SCHEMA_VERSION
@@ -827,11 +902,7 @@ fn tab_sobre(app: &mut SlidesApp, ui: &mut egui::Ui) {
                     "Schema da biblioteca: {}",
                     crate::library::LIBRARY_SCHEMA_VERSION
                 ));
-                ui.add_space(8.0);
-                ui.label(RichText::new("Compilação").strong());
-                ui.monospace("cargo run");
-                ui.monospace("cargo build --release");
-                ui.monospace("cargo test");
+                ui.add_space(6.0);
                 ui.label("Licença do projeto: MIT (ver Cargo.toml).");
             });
 
@@ -850,7 +921,7 @@ fn stat_card(ui: &mut egui::Ui, label: &str, value: &str) {
 }
 
 /// Aba Biblioteca em tela cheia: lista de arquivos à esquerda, cadastro à direita.
-fn tab_biblioteca(app: &mut SlidesApp, ui: &mut egui::Ui) {
+fn tab_biblioteca(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     egui::CentralPanel::default().show(ui, |ui| {
         egui::ScrollArea::vertical()
             .id_salt("biblioteca_scroll")
@@ -862,7 +933,7 @@ fn tab_biblioteca(app: &mut SlidesApp, ui: &mut egui::Ui) {
     });
 }
 
-fn library_body(app: &mut SlidesApp, ui: &mut egui::Ui) {
+fn library_body(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {
         ui.heading("Cadastro / Biblioteca");
@@ -872,12 +943,10 @@ fn library_body(app: &mut SlidesApp, ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
         if ui
             .button("Novo")
-            .on_hover_text(
-                "Cria um novo item (tipo pode ser trocado à direita: Música, Oração ou Prece)",
-            )
+            .on_hover_text("Adiciona um item vazio na categoria selecionada.")
             .clicked()
         {
-            app.library_add_item(LibraryItemKind::Musica);
+            app.library_add_item(app.library_kind);
         }
         if ui
             .button("Salvar")
@@ -906,19 +975,29 @@ fn library_body(app: &mut SlidesApp, ui: &mut egui::Ui) {
     ui.separator();
     ui.columns(2, |cols| {
             cols[0].heading("Arquivos cadastrados");
+            cols[0].horizontal_wrapped(|ui| {
+                for kind in LibraryItemKind::ALL {
+                    let selected = app.library_kind == kind;
+                    if ui.selectable_label(selected, kind.label()).clicked() {
+                        app.library_kind = kind;
+                        app.ensure_library_selection_for_kind();
+                    }
+                }
+            });
             cols[0].add(
                 egui::TextEdit::singleline(&mut app.library_query)
                     .hint_text("Buscar por título ou trecho…")
                     .desired_width(f32::INFINITY),
             );
-            let results = app.library_search_results();
+            app.ensure_library_selection_for_kind();
+            let results = app.library_search_results_for_kind(app.library_kind);
             cols[0].weak(format!("{} resultado(s)", results.len()));
             cols[0].separator();
             cols[0].weak("Clique em um arquivo para editar à direita; Excluir apaga o item.");
             let mut clicked: Option<usize> = None;
             let mut remove_idx: Option<usize> = None;
             egui::ScrollArea::vertical().id_salt("library_list").max_height(520.0).auto_shrink([false, false]).show(&mut cols[0], |ui| {
-                for idx in results {
+                for &idx in &results {
                     let Some(item) = app.library.items.get(idx) else { continue; };
                     let title = if item.title.trim().is_empty() { "(sem título)".to_string() } else { item.title.trim().to_string() };
                     let label = format!("{} · {}", item.kind.label(), title);
@@ -942,12 +1021,17 @@ fn library_body(app: &mut SlidesApp, ui: &mut egui::Ui) {
             }
 
             cols[1].heading("Cadastro / edição");
+            let current_idx = if results.contains(&app.library_selected) {
+                Some(app.library_selected)
+            } else {
+                results.first().copied()
+            };
+            if let Some(idx) = current_idx {
+                app.library_selected = idx;
+            }
             if app.library.items.is_empty() {
                 cols[1].weak("Nenhum item. Use “Novo”, ou cole um texto abaixo.");
-            } else {
-                let idx = app.library_selected.min(app.library.items.len().saturating_sub(1));
-                app.library_selected = idx;
-                let mut insert_clicked = false;
+            } else if let Some(idx) = current_idx {
                 let mut changed = false;
                 {
                     let item = &mut app.library.items[idx];
@@ -975,21 +1059,20 @@ fn library_body(app: &mut SlidesApp, ui: &mut egui::Ui) {
                         });
                     if section != item.suggested_section { item.suggested_section = section; changed = true; }
 
-                    cols[1].horizontal(|ui| {
-                        if ui.button("Inserir na projeção").clicked() { insert_clicked = true; }
-                        let blocks = crate::library::split_content_blocks(&item.content).len();
-                        ui.weak(format!("{blocks} bloco(s)/slide(s) ao inserir"));
-                    });
+                    let blocks = crate::library::split_content_blocks(&item.content).len();
+                    cols[1].weak(format!("{blocks} bloco(s)/slide(s)"));
+
                 }
-                if changed { app.library_dirty = true; }
-                if insert_clicked {
-                    app.insert_library_item_into_presentation(idx);
+                if changed {
+                    app.library_dirty = true;
                 }
+            } else {
+                cols[1].weak("Nenhum item nesta categoria. Use “Novo”.");
             }
         });
 }
 
-fn slide_list_body(app: &mut SlidesApp, ui: &mut egui::Ui) {
+fn slide_list_body(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     let issues = app.presentation.validate();
 
     {
@@ -1020,6 +1103,56 @@ fn slide_list_body(app: &mut SlidesApp, ui: &mut egui::Ui) {
             };
             ui.colored_label(color, format!("{errors} erro(s) · {warnings} aviso(s)"));
         }
+
+        ui.separator();
+
+        egui::CollapsingHeader::new("Missas (arquivos)")
+            .default_open(false)
+            .show(ui, |ui| {
+                let mut query = ui.data_mut(|d| {
+                    d.get_temp::<String>(egui::Id::new("missas_query"))
+                        .unwrap_or_default()
+                });
+                ui.add(
+                    egui::TextEdit::singleline(&mut query)
+                        .hint_text("Buscar arquivo de missa…")
+                        .desired_width(f32::INFINITY),
+                );
+                ui.data_mut(|d| d.insert_temp(egui::Id::new("missas_query"), query.clone()));
+
+                let query_norm = crate::model::normalize_text(&query);
+                let files = app.missa_files();
+                egui::ScrollArea::vertical()
+                    .id_salt("missas_files")
+                    .max_height(180.0)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let mut shown = 0usize;
+                        for path in files {
+                            let name = path
+                                .file_stem()
+                                .and_then(|n| n.to_str())
+                                .unwrap_or("arquivo")
+                                .to_string();
+                            if !query_norm.is_empty()
+                                && !crate::model::normalize_text(&name).contains(&query_norm)
+                            {
+                                continue;
+                            }
+                            shown += 1;
+                            if ui
+                                .selectable_label(false, &name)
+                                .on_hover_text(path.display().to_string())
+                                .clicked()
+                            {
+                                app.request_open_path(path);
+                            }
+                        }
+                        if shown == 0 {
+                            ui.weak("Nenhum arquivo encontrado na pasta missas.");
+                        }
+                    });
+            });
 
         ui.separator();
         ui.label(RichText::new("Inserir da biblioteca").strong());
@@ -1171,11 +1304,11 @@ fn slide_list_body(app: &mut SlidesApp, ui: &mut egui::Ui) {
 
         ui.separator();
 
-        let mut clicked_slide: Option<usize> = None;
+        let mut clicked_slide: Option<(usize, bool, bool)> = None;
+        let mut save_as_requested = false;
         let mut previous_section: Option<String> = None;
         let groups = crate::model::group_slides(&app.presentation.slides);
         let total_slides = app.presentation.slides.len();
-        let selected_slide = app.selected_slide;
 
         let mut row_rects: Vec<(usize, egui::Rect)> = Vec::new();
         let mut loaded_this_frame: usize = 0;
@@ -1218,45 +1351,96 @@ fn slide_list_body(app: &mut SlidesApp, ui: &mut egui::Ui) {
                         .default_open(true)
                         .show(ui, |ui| {
                             for &index in &group.indices {
-                                if slide_list_row(
+                                if let Some(action) = slide_list_row(
                                     ui,
                                     &app.presentation,
                                     index,
-                                    selected_slide,
+                                    app.is_slide_selected(index),
                                     &issues,
                                     &mut loaded_this_frame,
                                     NEW_THUMBS_PER_FRAME,
                                     THUMB_MAX_W,
                                     &mut row_rects,
                                 ) {
-                                    clicked_slide = Some(index);
+                                    match action {
+                                        SlideRowClick::Select => {
+                                            clicked_slide = Some((index, false, false))
+                                        }
+                                        SlideRowClick::Toggle => {
+                                            clicked_slide = Some((index, true, false))
+                                        }
+                                        SlideRowClick::Range => {
+                                            clicked_slide = Some((index, false, true))
+                                        }
+                                        SlideRowClick::SaveAs => {
+                                            if !app.is_slide_selected(index) {
+                                                clicked_slide = Some((index, false, false));
+                                            }
+                                            save_as_requested = true;
+                                        }
+                                    }
                                 }
                             }
                         });
                     } else {
                         for &index in &group.indices {
-                            if slide_list_row(
+                            if let Some(action) = slide_list_row(
                                 ui,
                                 &app.presentation,
                                 index,
-                                selected_slide,
+                                app.is_slide_selected(index),
                                 &issues,
                                 &mut loaded_this_frame,
                                 NEW_THUMBS_PER_FRAME,
                                 THUMB_MAX_W,
                                 &mut row_rects,
                             ) {
-                                clicked_slide = Some(index);
+                                match action {
+                                    SlideRowClick::Select => {
+                                        clicked_slide = Some((index, false, false))
+                                    }
+                                    SlideRowClick::Toggle => {
+                                        clicked_slide = Some((index, true, false))
+                                    }
+                                    SlideRowClick::Range => {
+                                        clicked_slide = Some((index, false, true))
+                                    }
+                                    SlideRowClick::SaveAs => {
+                                        if !app.is_slide_selected(index) {
+                                            clicked_slide = Some((index, false, false));
+                                        }
+                                        save_as_requested = true;
+                                    }
+                                }
                             }
                         }
                     }
                 }
             });
 
-        if let Some(index) = clicked_slide {
-            app.selected_slide = index;
-            app.preview_option = None;
+        if let Some((index, toggle, range)) = clicked_slide {
+            if toggle {
+                app.toggle_slide_selection(index);
+            } else if range {
+                app.extend_slide_selection(index);
+            } else {
+                app.select_slide_only(index);
+            }
             ui.ctx().request_repaint();
+        }
+        if save_as_requested {
+            let indices = app.selected_slide_indices();
+            let title = indices
+                .first()
+                .and_then(|i| app.presentation.slides.get(*i))
+                .map(|slide| slide.title.trim().to_string())
+                .filter(|title| !title.is_empty())
+                .unwrap_or_else(|| "Novo item".to_string());
+            app.library_export = Some(crate::app::LibraryExportDraft {
+                title,
+                kind: app.library_kind,
+                indices,
+            });
         }
 
         // Arrastar e soltar: reordena os slides da lista.
@@ -1344,22 +1528,29 @@ fn slide_list_body(app: &mut SlidesApp, ui: &mut egui::Ui) {
 #[derive(Clone, Copy, Debug)]
 struct SlideDragPayload(usize);
 
+#[derive(Clone, Copy, Debug)]
+enum SlideRowClick {
+    Select,
+    Toggle,
+    Range,
+    SaveAs,
+}
+
 /// Desenha uma linha da lista de slides com a miniatura do slide no lugar do nome.
-/// Devolve `true` se a linha foi clicada.
 #[allow(clippy::too_many_arguments)]
 fn slide_list_row(
     ui: &mut egui::Ui,
     presentation: &crate::model::Presentation,
     index: usize,
-    selected_slide: usize,
+    selected: bool,
     issues: &[ValidationIssue],
     loaded_this_frame: &mut usize,
     max_new_thumbs: usize,
     thumb_max_w: u32,
     row_rects: &mut Vec<(usize, egui::Rect)>,
-) -> bool {
+) -> Option<SlideRowClick> {
     let Some(slide) = presentation.slides.get(index) else {
-        return false;
+        return None;
     };
     let total = presentation.slides.len();
 
@@ -1373,7 +1564,7 @@ fn slide_list_row(
     response.dnd_set_drag_payload(SlideDragPayload(index));
     row_rects.push((index, row_rect));
 
-    let selected = index == selected_slide;
+    // `selected` vem do chamador (suporta multi-seleção).
     let has_error = issues
         .iter()
         .any(|issue| issue.slide == Some(index) && issue.severity == Severity::Error);
@@ -1473,12 +1664,96 @@ fn slide_list_row(
         );
     }
 
-    // Seleciona no pressionar (não apenas no soltar): a mesma área também
-    // inicia o drag-and-drop, e isso mantém a seleção imediata e confiável.
-    response.clicked() || response.is_pointer_button_down_on()
+    let mut action = None;
+    response.context_menu(|ui| {
+        if ui
+            .button("Salvar selecionado(s) na biblioteca...")
+            .clicked()
+        {
+            action = Some(SlideRowClick::SaveAs);
+            ui.close();
+        }
+    });
+
+    if action.is_none() && response.clicked() {
+        let modifiers = ui.input(|i| i.modifiers);
+        action = Some(if modifiers.command || modifiers.ctrl {
+            SlideRowClick::Toggle
+        } else if modifiers.shift {
+            SlideRowClick::Range
+        } else {
+            SlideRowClick::Select
+        });
+    }
+    action
 }
 
-fn slide_editor_body(app: &mut SlidesApp, ui: &mut egui::Ui) {
+fn library_export_window(app: &mut CatholicLyricsApp, ctx: &egui::Context) {
+    let Some(mut draft) = app.library_export.clone() else {
+        return;
+    };
+    let mut open = true;
+    let mut save_now = false;
+    let mut cancel = false;
+
+    egui::Window::new("Salvar na biblioteca")
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+        .show(ctx, |ui| {
+            ui.label("Crie um novo item da biblioteca a partir dos slides selecionados.");
+            ui.add_space(6.0);
+            ui.label("Título");
+            ui.add(egui::TextEdit::singleline(&mut draft.title).desired_width(320.0));
+            ui.add_space(6.0);
+            ui.label("Categoria / pasta");
+            ui.horizontal_wrapped(|ui| {
+                for kind in LibraryItemKind::ALL {
+                    ui.selectable_value(&mut draft.kind, kind, kind.label());
+                }
+            });
+            let dest = crate::library::library_item_path(
+                &crate::library::default_library_base_dir(),
+                draft.kind,
+                &draft.title,
+            );
+            ui.add_space(6.0);
+            ui.small(format!("Destino: {}", dest.display()));
+            ui.small(format!("{} slide(s) selecionado(s).", draft.indices.len()));
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if ui.button("Salvar").clicked() {
+                    save_now = true;
+                }
+                if ui.button("Cancelar").clicked() {
+                    cancel = true;
+                }
+            });
+        });
+
+    if save_now {
+        match app.save_selected_slides_as_library_item(&draft.indices, draft.kind, &draft.title) {
+            Ok(path) => {
+                app.toast(
+                    format!("Item salvo na biblioteca: {}", path.display()),
+                    false,
+                );
+                app.library_export = None;
+            }
+            Err(err) => {
+                app.toast(err, true);
+                app.library_export = Some(draft);
+            }
+        }
+    } else if cancel || !open {
+        app.library_export = None;
+    } else {
+        app.library_export = Some(draft);
+    }
+}
+
+fn slide_editor_body(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     if app.presentation.slides.is_empty() {
         ui.vertical_centered(|ui| {
             ui.add_space(48.0);
@@ -1687,7 +1962,7 @@ pub fn slide_editor_ui(ui: &mut egui::Ui, slide: &mut Slide, id_salt: &str, inde
 
 /// Modal de confirmação exibido quando há alterações não salvas antes de
 /// criar uma apresentação nova ou abrir outra.
-pub fn pending_action_modal(app: &mut SlidesApp, ctx: &egui::Context) {
+pub fn pending_action_modal(app: &mut CatholicLyricsApp, ctx: &egui::Context) {
     if app.pending_action.is_none() {
         return;
     }
@@ -1726,7 +2001,7 @@ pub fn pending_action_modal(app: &mut SlidesApp, ctx: &egui::Context) {
 }
 
 /// Modal de confirmação exibido quando a validação encontra problemas antes de apresentar.
-pub fn confirm_modal(app: &mut SlidesApp, ctx: &egui::Context) {
+pub fn confirm_modal(app: &mut CatholicLyricsApp, ctx: &egui::Context) {
     let Some(issues) = app.pending_issues.clone() else {
         return;
     };
@@ -1799,7 +2074,7 @@ pub fn confirm_modal(app: &mut SlidesApp, ctx: &egui::Context) {
     }
 }
 
-fn help_window(app: &mut SlidesApp, ctx: &egui::Context) {
+fn help_window(app: &mut CatholicLyricsApp, ctx: &egui::Context) {
     if !app.show_help {
         return;
     }

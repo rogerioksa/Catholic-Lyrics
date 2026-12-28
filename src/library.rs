@@ -9,6 +9,65 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::normalize_text;
 
+/// Cria estrutura inicial e arquivos auxiliares sem sobrescrever dados existentes.
+pub fn initialize_support_files_at(app_dir: &Path) -> Result<(), String> {
+    let library_dir = app_dir.join("biblioteca");
+    for directory in [
+        app_dir.to_path_buf(),
+        app_dir.join("missas"),
+        library_dir.join("musicas"),
+        library_dir.join("oracoes"),
+        library_dir.join("preces"),
+    ] {
+        std::fs::create_dir_all(&directory).map_err(|error| {
+            format!(
+                "Não foi possível criar a pasta \"{}\": {error}",
+                directory.display()
+            )
+        })?;
+    }
+
+    let avisos = serde_json::to_vec_pretty(&crate::avisos::AvisosDeck::default())
+        .map_err(|error| format!("Não foi possível criar o arquivo padrão de avisos: {error}"))?;
+    let modules =
+        serde_json::to_vec_pretty(&crate::sorteio::ModulosConfig::default()).map_err(|error| {
+            format!("Não foi possível criar a configuração padrão dos módulos: {error}")
+        })?;
+    for (path, contents) in [
+        (app_dir.join("historico.json"), b"[]\n".to_vec()),
+        (library_dir.join("avisos.json"), avisos),
+        (library_dir.join("modulos.json"), modules),
+    ] {
+        create_file_if_missing(&path, &contents)?;
+    }
+    Ok(())
+}
+
+fn create_file_if_missing(path: &Path, contents: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+
+    let mut file = match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+    {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => return Ok(()),
+        Err(error) => {
+            return Err(format!(
+                "Não foi possível criar o arquivo \"{}\": {error}",
+                path.display()
+            ));
+        }
+    };
+    file.write_all(contents).map_err(|error| {
+        format!(
+            "Não foi possível inicializar o arquivo \"{}\": {error}",
+            path.display()
+        )
+    })
+}
+
 /// Versão do formato da biblioteca.
 pub const LIBRARY_SCHEMA_VERSION: u32 = 1;
 
@@ -38,6 +97,14 @@ impl LibraryItemKind {
             LibraryItemKind::Musica => "Música",
             LibraryItemKind::Oracao => "Oração",
             LibraryItemKind::Prece => "Prece",
+        }
+    }
+
+    pub fn folder_name(self) -> &'static str {
+        match self {
+            LibraryItemKind::Musica => "musicas",
+            LibraryItemKind::Oracao => "oracoes",
+            LibraryItemKind::Prece => "preces",
         }
     }
 }
@@ -328,6 +395,31 @@ pub fn scan_library_folder(dir: &Path, kind: LibraryItemKind) -> Vec<LibraryItem
     items
 }
 
+/// Salva um item individual da biblioteca como JSON.
+pub fn save_library_item_file(path: &Path, item: &LibraryItem) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(item)
+        .map_err(|err| format!("Não foi possível serializar o item: {err}"))?;
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|err| format!("Não foi possível criar \"{}\": {err}", parent.display()))?;
+    }
+    std::fs::write(path, json)
+        .map_err(|err| format!("Não foi possível salvar \"{}\": {err}", path.display()))
+}
+
+/// Caminho sugerido para um item individual na pasta da biblioteca.
+pub fn library_item_path(base_dir: &Path, kind: LibraryItemKind, title: &str) -> PathBuf {
+    let slug = crate::storage::slugify(title);
+    let file_name = if slug.is_empty() {
+        "item.json".to_string()
+    } else {
+        format!("{slug}.json")
+    };
+    base_dir.join(kind.folder_name()).join(file_name)
+}
+
 /// Salva biblioteca JSON.
 pub fn save_library(path: &Path, library: &Library) -> Result<(), String> {
     let mut normalized = library.clone();
@@ -359,17 +451,76 @@ pub fn library_path_next_to_presentation(presentation: &Path) -> PathBuf {
 
 /// Retorna a pasta base da biblioteca ao lado do executável (ou cwd como fallback).
 pub fn default_library_base_dir() -> PathBuf {
+    default_app_data_dir().join("biblioteca")
+}
+
+/// Retorna a pasta de suporte ao lado do executável (ou cwd como fallback).
+pub fn default_app_data_dir() -> PathBuf {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            return dir.join("biblioteca");
+            return dir.to_path_buf();
         }
     }
-    PathBuf::from("biblioteca")
+    PathBuf::from(".")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn initializes_support_files_and_directories_on_first_launch() {
+        let root =
+            std::env::temp_dir().join(format!("slides-first-run-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+
+        initialize_support_files_at(&root).unwrap();
+
+        for directory in [
+            "biblioteca/musicas",
+            "biblioteca/oracoes",
+            "biblioteca/preces",
+            "missas",
+        ] {
+            assert!(root.join(directory).is_dir(), "missing {directory}");
+        }
+        let history: Vec<serde_json::Value> =
+            serde_json::from_slice(&std::fs::read(root.join("historico.json")).unwrap()).unwrap();
+        let avisos: crate::avisos::AvisosDeck =
+            serde_json::from_slice(&std::fs::read(root.join("biblioteca/avisos.json")).unwrap())
+                .unwrap();
+        let modules: crate::sorteio::ModulosConfig =
+            serde_json::from_slice(&std::fs::read(root.join("biblioteca/modulos.json")).unwrap())
+                .unwrap();
+        assert!(history.is_empty());
+        assert!(avisos.items.is_empty());
+        assert_eq!(modules, crate::sorteio::ModulosConfig::default());
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn first_run_initialization_preserves_existing_user_files() {
+        let root = std::env::temp_dir().join(format!(
+            "slides-first-run-preserve-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("biblioteca")).unwrap();
+        let user_data = br#"{"items":[{"titulo":"meu aviso"}]}"#;
+        std::fs::write(root.join("biblioteca/avisos.json"), user_data).unwrap();
+
+        initialize_support_files_at(&root).unwrap();
+
+        assert_eq!(
+            std::fs::read(root.join("biblioteca/avisos.json")).unwrap(),
+            user_data
+        );
+        assert!(root.join("historico.json").exists());
+        assert!(root.join("biblioteca/modulos.json").exists());
+
+        let _ = std::fs::remove_dir_all(root);
+    }
 
     #[test]
     fn scan_folder_reads_items_and_skips_state_and_invalid() {

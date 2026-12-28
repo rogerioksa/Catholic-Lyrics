@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "title": "Bem-vindo ao Slides",
-  "author": "Slides",
+  "title": "Bem-vindo ao Catholic Lyrics",
+  "author": "Catholic Lyrics",
   "theme": "noite",
   "structure": "padrao",
   "slides": [
     {
       "id": 1,
-      "title": "Bem-vindo ao Slides",
+      "title": "Bem-vindo ao Catholic Lyrics",
       "body": "Um jeito simples e seguro de criar\ne apresentar slides em dois monitores.",
       "kind": "normal",
       "options": [],

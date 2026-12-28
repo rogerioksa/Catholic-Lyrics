@@ -6,21 +6,21 @@ use crate::model::StructurePreset;
 
 /// Texto de ajuda exibido com `--help`.
 pub const HELP: &str = "\
-Slides 1.0.0 — construtor e apresentador de slides
+Catholic Lyrics — criação e projeção de letras e apresentações
 
 USO:
-    slides [ARQUIVO.json]                     Abre o editor (com a apresentação do arquivo, se informado)
-    slides apresentar [ARQUIVO.json]          Abre direto no modo apresentador
-    slides importar ARQUIVO.pptx [SAIDA.json] [--estrutura padrao|alternativo|completo]
+    catholic-lyrics [ARQUIVO.json]            Abre o editor (com a apresentação do arquivo, se informado)
+    catholic-lyrics apresentar [ARQUIVO.json] Abre direto no modo apresentador
+    catholic-lyrics importar ARQUIVO.pptx [SAIDA.json] [--estrutura padrao|alternativo|completo]
                                                Importa uma apresentação do PowerPoint (.pptx ou .ppt)
                                                e salva em JSON (padrão: mesmo nome, extensão .json)
-    slides estrutura ARQUIVO.json [padrao|alternativo|completo] [SAIDA.json]
+    catholic-lyrics estrutura ARQUIVO.json [padrao|alternativo|completo] [SAIDA.json]
                                                Reclassifica os slides nas seções da estrutura escolhida
-    slides exemplo [ARQUIVO.json]             Salva o modelo demonstrativo (padrão: exemplo.json) e sai
-    slides exportar-html ARQUIVO.json [SAIDA.html]
+    catholic-lyrics exemplo [ARQUIVO.json]    Salva o modelo demonstrativo (padrão: exemplo.json) e sai
+    catholic-lyrics exportar-html ARQUIVO.json [SAIDA.html]
                                                Exporta a apresentação como página HTML e sai
-    slides --help | -h                        Mostra esta ajuda
-    slides --version | -V                     Mostra a versão
+    catholic-lyrics --help | -h               Mostra esta ajuda
+    catholic-lyrics --version | -V            Mostra a versão
 
 SEÇÕES DA CELEBRAÇÃO (estruturas):
     padrao (padrão)   Ritos Iniciais · Liturgia Eucarística · Ritos Finais
@@ -72,7 +72,7 @@ pub enum Command {
         /// Exporta slides como imagens (fidelidade visual) em vez de extrair texto.
         as_images: bool,
     },
-    /// Reclassifica um arquivo JSON do Slides nas seções de uma estrutura.
+    /// Reclassifica um arquivo JSON nas seções de uma estrutura.
     Structure {
         input: PathBuf,
         structure: StructurePreset,
@@ -387,6 +387,8 @@ mod tests {
 
     #[test]
     fn help_and_version() {
+        assert!(HELP.starts_with("Catholic Lyrics"));
+        assert!(HELP.contains("catholic-lyrics"));
         assert_eq!(parse(&args(&["--help"])), Ok(Command::Help));
         assert_eq!(parse(&args(&["-h"])), Ok(Command::Help));
         assert_eq!(parse(&args(&["--version"])), Ok(Command::Version));

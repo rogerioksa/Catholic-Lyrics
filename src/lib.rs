@@ -1,6 +1,6 @@
-//! # Slides
+//! # Catholic Lyrics
 //!
-//! Construtor e apresentador de slides escrito em Rust.
+//! Aplicação para criar e projetar letras e apresentações de celebrações.
 //!
 //! Módulos principais:
 //! - [`model`]: apresentações, slides, validação e o modelo demonstrativo.

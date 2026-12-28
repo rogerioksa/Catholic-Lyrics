@@ -1,4 +1,4 @@
-//! Ponto de entrada da aplicação Slides.
+//! Ponto de entrada da aplicação Catholic Lyrics.
 
 // No Windows, não cria janela de console ao abrir a interface pelo Explorer.
 // Se o programa for executado a partir de um terminal, o console do terminal é
@@ -8,14 +8,14 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use slides::app::SlidesApp;
-use slides::cli::{Command, HELP, parse};
-use slides::import;
-use slides::model::Presentation;
-use slides::storage;
+use catholic_lyrics::app::CatholicLyricsApp;
+use catholic_lyrics::cli::{Command, HELP, parse};
+use catholic_lyrics::import;
+use catholic_lyrics::model::Presentation;
+use catholic_lyrics::storage;
 
 /// Anexa a saída do processo ao console do terminal que o iniciou, quando houver.
-/// Sem isso, `slides --help` não mostraria nada em builds com `windows_subsystem`.
+/// Sem isso, `catholic-lyrics --help` não mostraria nada em builds com `windows_subsystem`.
 #[cfg(windows)]
 fn attach_parent_console() {
     #[link(name = "kernel32")]
@@ -42,7 +42,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(Command::Version) => {
-            println!("slides {}", env!("CARGO_PKG_VERSION"));
+            println!("catholic-lyrics {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
         Ok(Command::Example { path }) => {
@@ -91,7 +91,7 @@ fn main() -> ExitCode {
                         output
                             .file_stem()
                             .and_then(|n| n.to_str())
-                            .unwrap_or("slides")
+                            .unwrap_or("catholic-lyrics")
                             .to_string()
                             + "_slides",
                     );
@@ -170,7 +170,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// Abre a janela principal do Slides.
+/// Abre a janela principal do Catholic Lyrics.
 fn launch(path: Option<PathBuf>, start_presenting: bool) -> ExitCode {
     let _webview_runtime = egui_webview::Runtime::new();
     let (presentation, file_path) = match path {
@@ -189,10 +189,28 @@ fn launch(path: Option<PathBuf>, start_presenting: bool) -> ExitCode {
         return ExitCode::from(2);
     }
 
+    let app_data_dir = catholic_lyrics::library::default_app_data_dir();
+    if let Err(error) = catholic_lyrics::library::initialize_support_files_at(&app_data_dir) {
+        rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title("Não foi possível preparar Catholic Lyrics")
+            .set_description(error)
+            .show();
+        return ExitCode::from(1);
+    }
+
     // Ao abrir já apresentando, a tela do apresentador abre maximizada
     // (como no PowerPoint); no editor, mantém o tamanho padrão.
+    let app_icon = image::load_from_memory(include_bytes!("../assets/brand/app-icon.png"))
+        .expect("O ícone de Catholic Lyrics precisa ser um PNG válido")
+        .into_rgba8();
     let viewport = egui::ViewportBuilder::default()
-        .with_title("Slides")
+        .with_title("Catholic Lyrics")
+        .with_icon(egui::IconData {
+            width: app_icon.width(),
+            height: app_icon.height(),
+            rgba: app_icon.into_raw(),
+        })
         .with_inner_size([1160.0, 660.0])
         .with_min_inner_size([900.0, 560.0]);
     #[cfg(windows)]
@@ -213,10 +231,10 @@ fn launch(path: Option<PathBuf>, start_presenting: bool) -> ExitCode {
     egui_webview::platform::win32::apply_wgpu_configuration(&mut options.wgpu_options);
 
     let result = eframe::run_native(
-        "Slides",
+        "Catholic Lyrics",
         options,
         Box::new(move |cc| {
-            Ok(Box::new(SlidesApp::new(
+            Ok(Box::new(CatholicLyricsApp::new(
                 cc,
                 presentation,
                 file_path,

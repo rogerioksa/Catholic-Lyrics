@@ -9,7 +9,7 @@
 //!   o Microsoft PowerPoint via COM (Windows) ou o LibreOffice, e então importado.
 //!
 //! O que não é textual (imagens, vídeos, objetos OLE incorporados, equações)
-//! não pode ser representado no Slides: slides sem nenhum texto são contabilizados
+//! não pode ser representado: slides sem nenhum texto são contabilizados
 //! no [`ImportReport`] e ignorados.
 
 use std::collections::HashMap;
@@ -85,7 +85,7 @@ impl ImportReport {
 /// Resultado de uma importação.
 #[derive(Clone, Debug)]
 pub struct Imported {
-    /// Apresentação pronta para uso no Slides.
+    /// Apresentação pronta para uso na aplicação.
     pub presentation: Presentation,
     /// Detalhes do que foi importado/ignorado.
     pub report: ImportReport,
@@ -822,7 +822,20 @@ pub fn import_file_as_images(
             }
         }
     }
-    files.sort();
+    fn slide_png_key(path: &Path) -> (u64, String) {
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default();
+        let digits: String = stem.chars().filter(|c| c.is_ascii_digit()).collect();
+        let number = digits.parse::<u64>().unwrap_or(u64::MAX);
+        (number, stem.to_lowercase())
+    }
+    files.sort_by(|a, b| {
+        slide_png_key(a)
+            .cmp(&slide_png_key(b))
+            .then_with(|| a.cmp(b))
+    });
 
     if files.is_empty() {
         return Err("Nenhuma imagem de slide foi exportada pelo PowerPoint.".to_string());

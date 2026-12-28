@@ -190,7 +190,7 @@ pub fn bingo_pool() -> Vec<u32> {
     (1..=BINGO_MAX).collect()
 }
 
-pub fn show_operator(app: &mut crate::app::SlidesApp, ui: &mut egui::Ui) {
+pub fn show_operator(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     crate::editor::show_editor(app, ui);
     if show_stage(app, &ctx) {
@@ -198,7 +198,7 @@ pub fn show_operator(app: &mut crate::app::SlidesApp, ui: &mut egui::Ui) {
     }
 }
 
-fn show_stage(app: &mut crate::app::SlidesApp, ctx: &egui::Context) -> bool {
+fn show_stage(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) -> bool {
     if !app.module_stage_open {
         return false;
     }
@@ -206,9 +206,9 @@ fn show_stage(app: &mut crate::app::SlidesApp, ctx: &egui::Context) -> bool {
     let stage_id = egui::ViewportId::from_hash_of("slides-number-module-stage");
     let builder = egui::ViewportBuilder::default()
         .with_title(if bingo_mode {
-            "Slides · Bingo".to_string()
+            "Catholic Lyrics · Bingo".to_string()
         } else {
-            "Slides · Sorteio".to_string()
+            "Catholic Lyrics · Sorteio".to_string()
         })
         .with_min_inner_size([480.0, 270.0])
         .with_monitor(app.presenter.stage_monitor.unwrap_or(1))
@@ -346,7 +346,7 @@ fn draw_numbers(ui: &mut egui::Ui, title: &str, draw: Option<&NumberDraw>, reque
     }
 }
 
-pub(crate) fn show_sorteio_controls(app: &mut crate::app::SlidesApp, ui: &mut egui::Ui) {
+pub(crate) fn show_sorteio_controls(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
     let mut exit = false;
     ui.group(|ui| {
         ui.heading("Controle do sorteio");
@@ -384,7 +384,7 @@ pub(crate) fn show_sorteio_controls(app: &mut crate::app::SlidesApp, ui: &mut eg
     }
 }
 
-pub(crate) fn show_bingo_controls(app: &mut crate::app::SlidesApp, ui: &mut egui::Ui) {
+pub(crate) fn show_bingo_controls(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
     let mut exit = false;
     ui.add_space(12.0);
     ui.group(|ui| {
@@ -447,7 +447,7 @@ pub(crate) fn show_bingo_controls(app: &mut crate::app::SlidesApp, ui: &mut egui
     }
 }
 
-fn show_history_paging_controls(app: &mut crate::app::SlidesApp, ui: &mut egui::Ui) {
+fn show_history_paging_controls(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
     let drawn_count = match app.mode {
         crate::app::Mode::Sorteio => app
             .sorteio_draw
@@ -485,7 +485,7 @@ fn show_history_paging_controls(app: &mut crate::app::SlidesApp, ui: &mut egui::
     });
 }
 
-fn close_number_stage(app: &mut crate::app::SlidesApp, ctx: &egui::Context) {
+fn close_number_stage(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) {
     app.exit_number_module();
     ctx.send_viewport_cmd_to(
         egui::ViewportId::from_hash_of("slides-number-module-stage"),
