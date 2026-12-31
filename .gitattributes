@@ -1,0 +1,2 @@
+# Mantém os hooks em LF (evita CRLF no shebang quando checked out no Windows).
+.githooks/* text eol=lf

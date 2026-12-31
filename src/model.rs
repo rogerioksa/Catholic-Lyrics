@@ -249,6 +249,9 @@ pub struct Presentation {
     /// Tema visual aplicado a todos os slides.
     #[serde(default)]
     pub theme: ThemeId,
+    /// Imagem de fundo exibida atrás de todos os slides (caminho do arquivo).
+    #[serde(default)]
+    pub background_image: Option<String>,
     /// Estrutura de seções usada pela apresentação.
     #[serde(default)]
     pub structure: StructurePreset,
@@ -264,6 +267,7 @@ impl Default for Presentation {
             title: String::new(),
             author: String::new(),
             theme: ThemeId::default(),
+            background_image: None,
             structure: StructurePreset::default(),
             slides: Vec::new(),
         }
@@ -332,7 +336,8 @@ impl Presentation {
             schema: SCHEMA_VERSION,
             title: "Bem-vindo ao Catholic Lyrics".to_string(),
             author: "Catholic Lyrics".to_string(),
-            theme: ThemeId::Noite,
+            theme: ThemeId::default(),
+            background_image: None,
             structure: StructurePreset::default(),
             slides: vec![
                 Slide {
@@ -434,6 +439,7 @@ impl Presentation {
             title: "Missa".to_string(),
             author: String::new(),
             theme: ThemeId::default(),
+            background_image: None,
             structure: preset,
             slides,
         }
@@ -514,13 +520,16 @@ pub struct SlideListGroup {
 /// Agrupa os slides para exibição na lista da Montagem.
 ///
 /// Slides consecutivos de uma mesma música/oração — o primeiro com título e
-/// os seguintes sem título, todos com texto (sem imagem) e na mesma seção —
-/// formam um grupo com o nome da música. Os demais viram itens avulsos.
+/// os seguintes sem título, todos na mesma seção — formam um grupo com o nome
+/// da música. Vale tanto para blocos de texto quanto para imagens salvas na
+/// biblioteca (o primeiro slide-imagem leva o título do item e os seguintes
+/// continuam sem título), de modo que o grupo possa ser arrastado como um só.
+/// Slides-imagem sem título (ex.: importação completa de um PowerPoint) ficam
+/// avulsos um a um. Os demais viram itens avulsos.
 pub fn group_slides(slides: &[Slide]) -> Vec<SlideListGroup> {
-    fn is_text_slide(slide: &Slide) -> bool {
+    fn is_groupable_slide(slide: &Slide) -> bool {
         slide.kind == SlideKind::Normal
-            && slide.image_path.trim().is_empty()
-            && !slide.body.trim().is_empty()
+            && (!slide.image_path.trim().is_empty() || !slide.body.trim().is_empty())
     }
 
     let mut groups: Vec<SlideListGroup> = Vec::new();
@@ -528,10 +537,10 @@ pub fn group_slides(slides: &[Slide]) -> Vec<SlideListGroup> {
     while i < slides.len() {
         let slide = &slides[i];
         let section = slide.section.trim().to_string();
-        let is_song_start = is_text_slide(slide)
+        let is_song_start = is_groupable_slide(slide)
             && !slide.title.trim().is_empty()
             && slides.get(i + 1).is_some_and(|next| {
-                is_text_slide(next)
+                is_groupable_slide(next)
                     && next.title.trim().is_empty()
                     && next.section.trim() == section.as_str()
             });
@@ -540,7 +549,7 @@ pub fn group_slides(slides: &[Slide]) -> Vec<SlideListGroup> {
             let mut indices = vec![i];
             let mut j = i + 1;
             while let Some(next) = slides.get(j) {
-                if is_text_slide(next)
+                if is_groupable_slide(next)
                     && next.title.trim().is_empty()
                     && next.section.trim() == section.as_str()
                 {
@@ -1000,6 +1009,71 @@ mod tests {
     }
 
     #[test]
+    fn group_slides_groups_image_blocks_saved_from_library() {
+        let make = |title: &str, body: &str, section: &str, image: &str| Slide {
+            id: 0,
+            title: title.to_string(),
+            body: body.to_string(),
+            kind: SlideKind::Normal,
+            options: Vec::new(),
+            notes: String::new(),
+            section: section.to_string(),
+            image_path: image.to_string(),
+        };
+        let slides = vec![
+            // Item salvo a partir de imagens: 1º com título, restantes sem título.
+            make(
+                "Profissão de Fé",
+                "",
+                "Ritos Iniciais",
+                r"C:\bib\imagens\profissao\Slide1.PNG",
+            ),
+            make(
+                "",
+                "",
+                "Ritos Iniciais",
+                r"C:\bib\imagens\profissao\Slide2.PNG",
+            ),
+            make(
+                "",
+                "",
+                "Ritos Iniciais",
+                r"C:\bib\imagens\profissao\Slide3.PNG",
+            ),
+            // Imagem única com título = avulsa.
+            make(
+                "Credo imagem única",
+                "",
+                "Ritos Iniciais",
+                r"C:\bib\imagens\credo\Slide1.PNG",
+            ),
+            // Importação completa de PowerPoint: imagens sem título ficam avulsas.
+            make("", "", "", r"C:\bib\missas\x_slides\Slide1.PNG"),
+            make("", "", "", r"C:\bib\missas\x_slides\Slide2.PNG"),
+            // Misto: texto com título + continuação em imagem na mesma seção.
+            make("Mista", "bloco de texto", "Liturgia da Palavra", ""),
+            make(
+                "",
+                "",
+                "Liturgia da Palavra",
+                r"C:\bib\imagens\mista\Slide1.PNG",
+            ),
+        ];
+        let groups = group_slides(&slides);
+        assert_eq!(groups.len(), 5);
+        assert_eq!(groups[0].title.as_deref(), Some("Profissão de Fé"));
+        assert_eq!(groups[0].indices, vec![0, 1, 2]);
+        assert_eq!(groups[1].title, None);
+        assert_eq!(groups[1].indices, vec![3]);
+        assert_eq!(groups[2].title, None);
+        assert_eq!(groups[2].indices, vec![4]);
+        assert_eq!(groups[3].title, None);
+        assert_eq!(groups[3].indices, vec![5]);
+        assert_eq!(groups[4].title.as_deref(), Some("Mista"));
+        assert_eq!(groups[4].indices, vec![6, 7]);
+    }
+
+    #[test]
     fn demo_is_valid_and_has_choice_slide() {
         let demo = Presentation::demo();
         let issues = demo.validate();
@@ -1143,6 +1217,21 @@ mod tests {
         assert_eq!(p.slides[0].kind, SlideKind::Normal);
         assert_eq!(p.slides[1].kind, SlideKind::Choice);
         assert_eq!(p.slides[1].options, vec!["A", "B"]);
+        // Arquivos antigos não têm imagem de fundo.
+        assert!(p.background_image.is_none());
+    }
+
+    #[test]
+    fn presentation_background_image_roundtrips() {
+        let mut p = Presentation::new_empty();
+        p.background_image = Some(r"C:\imagens\fundo.png".to_string());
+        let json = serde_json::to_string(&p).unwrap();
+        assert!(json.contains("background_image"));
+        let loaded: Presentation = serde_json::from_str(&json).unwrap();
+        assert_eq!(
+            loaded.background_image.as_deref(),
+            Some(r"C:\imagens\fundo.png")
+        );
     }
 
     #[test]

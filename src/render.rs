@@ -22,6 +22,15 @@ pub const FONT_SERIF_BOLD: &str = "slides-serif-bold";
 pub const FONT_SERIF_ITALIC: &str = "slides-serif-italic";
 pub const FONT_SERIF_BOLD_ITALIC: &str = "slides-serif-bold-italic";
 
+/// Fonte do título do slide: Times New Roman (Times Roman).
+pub const FONT_TITLE: &str = "slides-title-times";
+/// Fonte do conteúdo do slide: Arial.
+pub const FONT_BODY: &str = "slides-body-arial";
+/// Arial em negrito (conteúdo em destaque, ex.: alternativa escolhida).
+pub const FONT_BODY_BOLD: &str = "slides-body-arial-bold";
+/// Arial negrito itálico (corpo justificado no estilo PowerPoint/missal).
+pub const FONT_BODY_BOLD_ITALIC: &str = "slides-body-arial-bold-italic";
+
 /// Resolve uma família de fonte pelo nome, com fallback para a proporcional padrão.
 fn family(name: &str) -> egui::FontFamily {
     egui::FontFamily::Name(name.into())
@@ -31,6 +40,8 @@ fn family(name: &str) -> egui::FontFamily {
 pub struct SlideRenderOpts<'a> {
     /// Título da apresentação (mostrado no rodapé).
     pub presentation_title: &'a str,
+    /// Imagem de fundo da apresentação (opcional), atrás de todos os slides.
+    pub background_image: Option<&'a str>,
     /// Número do slide, começando em 1.
     pub slide_number: usize,
     /// Total de slides.
@@ -53,12 +64,17 @@ pub fn draw_slide(
         return;
     }
 
+    // Fundo da apresentação (imagem opcional) atrás do slide.
+    let bg_drawn = draw_presentation_background(painter, rect, opts.background_image, palette);
+
     if palette.ppt_style {
-        draw_ppt_slide(painter, rect, palette, slide, opts);
+        draw_ppt_slide(painter, rect, palette, slide, opts, bg_drawn);
         return;
     }
 
-    painter.rect_filled(rect, 0.0, palette.bg);
+    if !bg_drawn {
+        painter.rect_filled(rect, 0.0, palette.bg);
+    }
 
     let w = rect.width();
     let h = rect.height();
@@ -102,6 +118,7 @@ pub fn draw_slide(
         let galley = layout_fitted(
             painter,
             title,
+            FONT_TITLE,
             palette.title,
             max_font,
             min_font,
@@ -146,16 +163,60 @@ pub fn draw_slide(
     }
 }
 
+/// Desenha a imagem de fundo da apresentação (cobrindo o slide inteiro) e
+/// um véu suave na cor do fundo do tema para manter a leitura do texto.
+/// Devolve `false` se não houver imagem configurada ou se não for possível
+/// carregá-la (o slide então usa o fundo sólido do tema).
+fn draw_presentation_background(
+    painter: &Painter,
+    rect: Rect,
+    background_image: Option<&str>,
+    palette: &ThemePalette,
+) -> bool {
+    let Some(path) = background_image.map(str::trim).filter(|p| !p.is_empty()) else {
+        return false;
+    };
+    let Some(tex) = load_slide_image(painter.ctx(), path) else {
+        return false;
+    };
+    let size = tex.resolution_vec2();
+    if size.x <= 0.0 || size.y <= 0.0 {
+        return false;
+    }
+    // “Cover”: preenche todo o retângulo preservando a proporção.
+    let scale = (rect.width() / size.x).max(rect.height() / size.y);
+    let fitted = size * scale;
+    let image_rect = Rect::from_center_size(rect.center(), fitted);
+    painter.image(
+        tex.id(),
+        image_rect,
+        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+        Color32::WHITE,
+    );
+    let veil = Color32::from_rgba_unmultiplied(
+        palette.bg.r(),
+        palette.bg.g(),
+        palette.bg.b(),
+        if palette.ppt_style { 165 } else { 150 },
+    );
+    painter.rect_filled(rect, 0.0, veil);
+    true
+}
+
 /// Desenha um slide no estilo PowerPoint/missal: fundo branco, título
-/// vermelho centralizado em serifa e corpo preto em serifa itálica negrito.
+/// vermelho centralizado em Times New Roman e corpo preto em Arial negrito
+/// itálico justificado.
 fn draw_ppt_slide(
     painter: &Painter,
     rect: Rect,
     palette: &ThemePalette,
     slide: &Slide,
     opts: &SlideRenderOpts<'_>,
+    background_drawn: bool,
 ) {
-    painter.rect_filled(rect, 0.0, palette.bg);
+    if !background_drawn {
+        painter.rect_filled(rect, 0.0, palette.bg);
+    }
 
     let h = rect.height();
     let pad = (h * 0.045).clamp(8.0, 90.0);
@@ -184,7 +245,7 @@ fn draw_ppt_slide(
         let galley = layout_fitted_family(
             painter,
             title,
-            FONT_SERIF,
+            FONT_TITLE,
             palette.title,
             max_font,
             min_font,
@@ -228,7 +289,7 @@ struct JustifiedRow {
     justify: bool,
 }
 
-/// Desenha o corpo do slide no estilo PPT: serifa itálica negrito, texto
+/// Desenha o corpo do slide no estilo PPT: Arial negrito itálico, texto
 /// justificado (margens esquerda e direita alinhadas), preservando as linhas
 /// do texto e quebrando linhas longas. A última linha não é esticada.
 fn draw_ppt_body(painter: &Painter, rect: Rect, palette: &ThemePalette, slide: &Slide) {
@@ -245,7 +306,7 @@ fn draw_ppt_body(painter: &Painter, rect: Rect, palette: &ThemePalette, slide: &
     let mut size = max_font;
 
     let (rows, space_w, line_h) = loop {
-        let font_id = FontId::new(size, family(FONT_SERIF_BOLD_ITALIC));
+        let font_id = FontId::new(size, family(FONT_BODY_BOLD_ITALIC));
         let space_w = painter
             .layout_no_wrap(" ".to_owned(), font_id.clone(), palette.body)
             .size()
@@ -265,7 +326,7 @@ fn draw_ppt_body(painter: &Painter, rect: Rect, palette: &ThemePalette, slide: &
         size = (size * 0.92).max(min_font);
     };
 
-    let font_id = FontId::new(size, family(FONT_SERIF_BOLD_ITALIC));
+    let font_id = FontId::new(size, family(FONT_BODY_BOLD_ITALIC));
     let total_h = rows.len() as f32 * line_h * LINE_SPACING;
     // Sem título, o texto fica centralizado verticalmente no slide.
     let start_y = if slide.title.trim().is_empty() {
@@ -419,6 +480,7 @@ fn draw_body(painter: &Painter, rect: Rect, palette: &ThemePalette, slide: &Slid
     let galley = layout_fitted(
         painter,
         text,
+        FONT_BODY,
         palette.body,
         max_font,
         min_font,
@@ -485,6 +547,7 @@ fn draw_choice(
         let galley = layout_fitted(
             painter,
             text,
+            FONT_BODY_BOLD,
             palette.title,
             max_font,
             min_font,
@@ -534,6 +597,7 @@ fn draw_choice(
         let galley = layout_fitted(
             painter,
             text,
+            FONT_BODY,
             palette.body,
             max_font,
             min_font,
@@ -575,10 +639,16 @@ fn draw_footer(
     );
 }
 
-/// Distribui o texto com o maior tamanho de fonte que caiba em `max_width` × `max_height`.
+/// Distribui o texto com o maior tamanho de fonte que caiba em `max_width` × `max_height`,
+/// usando a família de fonte informada.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "parâmetros de layout explícitos (texto, fonte, cor, limites e alinhamento)"
+)]
 fn layout_fitted(
     painter: &Painter,
     text: &str,
+    font_family: &str,
     color: Color32,
     max_font: f32,
     min_font: f32,
@@ -590,7 +660,7 @@ fn layout_fitted(
     loop {
         let galley = painter.layout(
             text.to_owned(),
-            FontId::proportional(size),
+            FontId::new(size, family(font_family)),
             color,
             max_width.max(1.0),
         );
@@ -615,7 +685,7 @@ fn load_slide_image_sized(ctx: &egui::Context, path: &str, max_w: u32) -> Option
         return None;
     }
     let key = format!("slide_img::{path}@{max_w}");
-    let id = egui::Id::new(&key);
+    let id = egui::Id::unique(&key);
     if let Some(cached) = ctx.data(|d| d.get_temp::<Option<TextureHandle>>(id)) {
         return cached;
     }
@@ -647,13 +717,13 @@ pub fn slide_image_cached(ctx: &egui::Context, path: &str, max_w: u32) -> bool {
         return true;
     }
     let key = format!("slide_img::{path}@{max_w}");
-    let id = egui::Id::new(&key);
+    let id = egui::Id::unique(&key);
     ctx.data(|d| d.get_temp::<Option<TextureHandle>>(id))
         .is_some()
 }
 
 fn draw_image_slide(painter: &Painter, rect: Rect, tex: &TextureHandle) {
-    let size = tex.size_vec2();
+    let size = tex.resolution_vec2();
     if size.x <= 0.0 || size.y <= 0.0 {
         return;
     }
@@ -681,28 +751,90 @@ pub fn draw_stage(
 
     if presenter.blackout {
         painter.rect_filled(rect, 0.0, Color32::BLACK);
-        return;
-    }
-
-    if let Some(tex) = load_slide_image(ui.ctx(), &presenter.active.image_path) {
+    } else if let Some(tex) = load_slide_image(ui.ctx(), &presenter.active.image_path) {
         draw_image_slide(&painter, rect, &tex);
+    } else {
+        let palette = presentation.theme.palette();
+        draw_slide(
+            &painter,
+            rect,
+            &palette,
+            &presenter.active,
+            &SlideRenderOpts {
+                presentation_title: &presentation.title,
+                background_image: presentation.background_image.as_deref(),
+                slide_number: presenter.active_index + 1,
+                total_slides: presentation.slides.len().max(1),
+                selected_option: presenter.selected_option,
+                show_footer: true,
+            },
+        );
+    }
+
+    draw_alert_overlay(&painter, rect, presenter);
+}
+
+/// Desenha o banner de alerta ao vivo por cima do slide (ou da tela preta),
+/// sem alterar o conteúdo projetado.
+fn draw_alert_overlay(painter: &Painter, rect: Rect, presenter: &PresenterState) {
+    let Some(alert) = presenter.active_alert() else {
+        return;
+    };
+    if !alert.target.shows_on_stage() {
         return;
     }
 
-    let palette = presentation.theme.palette();
-    draw_slide(
-        &painter,
-        rect,
-        &palette,
-        &presenter.active,
-        &SlideRenderOpts {
-            presentation_title: &presentation.title,
-            slide_number: presenter.active_index + 1,
-            total_slides: presentation.slides.len().max(1),
-            selected_option: presenter.selected_option,
-            show_footer: true,
-        },
+    let font_size = (rect.height() * 0.032).clamp(14.0, 34.0);
+    let pad = font_size * 0.7;
+    let max_width = (rect.width() * 0.86).min(1200.0);
+    let reserve = if alert.remaining().is_some() {
+        font_size * 2.5
+    } else {
+        0.0
+    };
+    let text_width = (max_width - pad * 2.0 - reserve).max(80.0);
+    let color = Color32::from_rgb(0x1B, 0x14, 0x08);
+    let galley = painter.layout(
+        alert.text.clone(),
+        FontId::proportional(font_size),
+        color,
+        text_width,
     );
+
+    let banner_width = (galley.size().x + pad * 2.0).min(rect.width() * 0.92);
+    let banner_height = galley.size().y + pad * 2.0;
+    let banner_rect = Rect::from_min_size(
+        pos2(
+            rect.left() + (rect.width() - banner_width) * 0.5,
+            rect.top() + (rect.height() * 0.05).clamp(10.0, 60.0),
+        ),
+        vec2(banner_width, banner_height),
+    );
+
+    painter.rect_filled(banner_rect, 10.0, Color32::from_rgb(0xF5, 0x9E, 0x0B));
+    painter.galley(
+        pos2(banner_rect.left() + pad, banner_rect.top() + pad),
+        galley,
+        color,
+    );
+
+    if let Some(remaining) = alert.remaining() {
+        let secs = remaining.as_secs() + u64::from(remaining.subsec_nanos() > 0);
+        let label = format!("{secs}s");
+        let time_galley = painter.layout_no_wrap(
+            label,
+            FontId::proportional(font_size * 0.75),
+            Color32::from_rgb(0x5C, 0x3D, 0x08),
+        );
+        painter.galley(
+            pos2(
+                banner_rect.right() - pad - time_galley.size().x,
+                banner_rect.top() + pad,
+            ),
+            time_galley,
+            Color32::from_rgb(0x5C, 0x3D, 0x08),
+        );
+    }
 }
 
 /// Desenha uma pré-visualização 16:9 do slide ocupando a largura disponível
@@ -734,6 +866,7 @@ pub fn preview(
             slide,
             &SlideRenderOpts {
                 presentation_title: &presentation.title,
+                background_image: presentation.background_image.as_deref(),
                 slide_number,
                 total_slides,
                 selected_option,
@@ -778,6 +911,10 @@ pub fn preview_in_rect(
 
 /// Como [`preview_in_rect`], mas limita a largura da imagem do slide a
 /// `max_image_w`px (miniaturas da grade).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "pré-visualização com parâmetros explícitos (slide, número, total, retângulo e largura da imagem)"
+)]
 pub fn preview_in_rect_sized(
     ui: &mut egui::Ui,
     presentation: &crate::model::Presentation,
@@ -806,6 +943,7 @@ pub fn preview_in_rect_sized(
             slide,
             &SlideRenderOpts {
                 presentation_title: &presentation.title,
+                background_image: presentation.background_image.as_deref(),
                 slide_number,
                 total_slides,
                 selected_option,

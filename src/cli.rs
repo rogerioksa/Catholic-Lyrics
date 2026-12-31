@@ -10,15 +10,15 @@ Catholic Lyrics — criação e projeção de letras e apresentações
 
 USO:
     catholic-lyrics [ARQUIVO.json]            Abre o editor (com a apresentação do arquivo, se informado)
-    catholic-lyrics apresentar [ARQUIVO.json] Abre direto no modo apresentador
+    catholic-lyrics apresentar [ARQUIVO.json] [--isolado] [--prioridade] [--origem ARQUIVO.json] [--slide N]
+                                               Abre direto no modo apresentador
+                                               (--isolado fecha o processo ao sair; --prioridade mantém o palco no topo)
     catholic-lyrics importar ARQUIVO.pptx [SAIDA.json] [--estrutura padrao|alternativo|completo]
                                                Importa uma apresentação do PowerPoint (.pptx ou .ppt)
                                                e salva em JSON (padrão: mesmo nome, extensão .json)
     catholic-lyrics estrutura ARQUIVO.json [padrao|alternativo|completo] [SAIDA.json]
                                                Reclassifica os slides nas seções da estrutura escolhida
     catholic-lyrics exemplo [ARQUIVO.json]    Salva o modelo demonstrativo (padrão: exemplo.json) e sai
-    catholic-lyrics exportar-html ARQUIVO.json [SAIDA.html]
-                                               Exporta a apresentação como página HTML e sai
     catholic-lyrics --help | -h               Mostra esta ajuda
     catholic-lyrics --version | -V            Mostra a versão
 
@@ -53,14 +53,19 @@ pub enum Command {
     /// Abre o editor (opcionalmente com um arquivo).
     Edit { path: Option<PathBuf> },
     /// Abre o modo apresentador (opcionalmente com um arquivo).
-    Present { path: Option<PathBuf> },
+    Present {
+        path: Option<PathBuf>,
+        /// Ao sair do apresentador (Esc), fecha o processo (apresentador isolado).
+        isolated: bool,
+        /// Mantém a janela do palco sempre no topo (apresentação imediata).
+        priority: bool,
+        /// Arquivo original da apresentação, usado apenas no histórico.
+        origem: Option<PathBuf>,
+        /// Slide inicial (0 = primeiro).
+        slide: usize,
+    },
     /// Gera um arquivo com o modelo demonstrativo.
     Example { path: PathBuf },
-    /// Exporta um arquivo JSON como HTML.
-    ExportHtml {
-        input: PathBuf,
-        output: Option<PathBuf>,
-    },
     /// Importa uma apresentação do PowerPoint (`.pptx`/`.ppt`) para JSON.
     Import {
         /// Arquivo `.pptx` ou `.ppt` de origem.
@@ -96,9 +101,51 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             Ok(Command::Version)
         }
         "apresentar" | "apresenta" => {
-            ensure_no_extra(args, 2)?;
+            let mut path: Option<PathBuf> = None;
+            let mut isolated = false;
+            let mut priority = false;
+            let mut origem: Option<PathBuf> = None;
+            let mut slide = 0usize;
+            let mut index = 1;
+            while index < args.len() {
+                let arg = &args[index];
+                match arg.as_str() {
+                    "--isolado" | "--isolated" => isolated = true,
+                    "--prioridade" | "--priority" => priority = true,
+                    "--origem" => {
+                        let value = args.get(index + 1).ok_or_else(|| {
+                            "informe o arquivo de origem após --origem".to_string()
+                        })?;
+                        origem = Some(PathBuf::from(value));
+                        index += 1;
+                    }
+                    "--slide" => {
+                        let value = args.get(index + 1).ok_or_else(|| {
+                            "informe o número do slide (0 = primeiro) após --slide".to_string()
+                        })?;
+                        slide = value.parse::<usize>().map_err(|_| {
+                            format!("slide inválido: {value} (use um número inteiro)")
+                        })?;
+                        index += 1;
+                    }
+                    other if other.starts_with('-') => {
+                        return Err(format!("opção desconhecida: {other}"));
+                    }
+                    other => {
+                        if path.is_some() {
+                            return Err(format!("argumento inesperado: {other}"));
+                        }
+                        path = Some(PathBuf::from(other));
+                    }
+                }
+                index += 1;
+            }
             Ok(Command::Present {
-                path: args.get(1).map(PathBuf::from),
+                path,
+                isolated,
+                priority,
+                origem,
+                slide,
             })
         }
         "exemplo" | "modelo" => {
@@ -108,16 +155,6 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
                     .get(1)
                     .map(PathBuf::from)
                     .unwrap_or_else(|| PathBuf::from("exemplo.json")),
-            })
-        }
-        "exportar-html" => {
-            ensure_no_extra(args, 3)?;
-            let input = args
-                .get(1)
-                .ok_or_else(|| "informe o arquivo JSON de entrada: slides exportar-html ARQUIVO.json [SAIDA.html]".to_string())?;
-            Ok(Command::ExportHtml {
-                input: PathBuf::from(input),
-                output: args.get(2).map(PathBuf::from),
             })
         }
         "importar" | "import" => {
@@ -227,14 +264,47 @@ mod tests {
     fn present_command() {
         assert_eq!(
             parse(&args(&["apresentar"])),
-            Ok(Command::Present { path: None })
+            Ok(Command::Present {
+                path: None,
+                isolated: false,
+                priority: false,
+                origem: None,
+                slide: 0
+            })
         );
         assert_eq!(
             parse(&args(&["apresentar", "missa.json"])),
             Ok(Command::Present {
-                path: Some(PathBuf::from("missa.json"))
+                path: Some(PathBuf::from("missa.json")),
+                isolated: false,
+                priority: false,
+                origem: None,
+                slide: 0
             })
         );
+        assert_eq!(
+            parse(&args(&[
+                "apresentar",
+                "--isolado",
+                "--prioridade",
+                "--slide",
+                "3",
+                "--origem",
+                "missa.json",
+                "snapshot.json"
+            ])),
+            Ok(Command::Present {
+                path: Some(PathBuf::from("snapshot.json")),
+                isolated: true,
+                priority: true,
+                origem: Some(PathBuf::from("missa.json")),
+                slide: 3
+            })
+        );
+        assert!(parse(&args(&["apresentar", "--origem"])).is_err());
+        assert!(parse(&args(&["apresentar", "--slide", "abc"])).is_err());
+        assert!(parse(&args(&["apresentar", "--desconhecido"])).is_err());
+        assert!(parse(&args(&["apresentar", "a.json", "b.json"])).is_err());
     }
 
     #[test]
@@ -251,25 +321,6 @@ mod tests {
                 path: PathBuf::from("modelo.json")
             })
         );
-    }
-
-    #[test]
-    fn export_html_command() {
-        assert_eq!(
-            parse(&args(&["exportar-html", "a.json"])),
-            Ok(Command::ExportHtml {
-                input: PathBuf::from("a.json"),
-                output: None
-            })
-        );
-        assert_eq!(
-            parse(&args(&["exportar-html", "a.json", "b.html"])),
-            Ok(Command::ExportHtml {
-                input: PathBuf::from("a.json"),
-                output: Some(PathBuf::from("b.html"))
-            })
-        );
-        assert!(parse(&args(&["exportar-html"])).is_err());
     }
 
     #[test]
@@ -401,7 +452,6 @@ mod tests {
         assert!(parse(&args(&["a.json", "b.json"])).is_err());
         assert!(parse(&args(&["apresentar", "a.json", "b.json"])).is_err());
         assert!(parse(&args(&["exemplo", "a.json", "b.json"])).is_err());
-        assert!(parse(&args(&["exportar-html", "a.json", "b.html", "c"])).is_err());
         assert!(parse(&args(&["--help", "extra"])).is_err());
     }
 }

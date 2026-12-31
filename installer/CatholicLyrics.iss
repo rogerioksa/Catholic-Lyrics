@@ -1,5 +1,5 @@
 #define AppName "Catholic Lyrics"
-#define AppVersion "0.0.99"
+#define AppVersion "1.0.0"
 #define AppExeName "catholic-lyrics.exe"
 
 [Setup]
@@ -17,11 +17,11 @@ UninstallDisplayName={#AppName} {#AppVersion}
 UninstallDisplayIcon={app}\{#AppExeName}
 LicenseFile=..\LICENSE
 OutputDir=..\dist
-OutputBaseFilename=Catholic-Lyrics-Setup-0.0.99
+OutputBaseFilename=Catholic-Lyrics-Setup-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-VersionInfoVersion=0.0.99.0
+VersionInfoVersion=1.0.0.0
 VersionInfoProductName={#AppName}
 VersionInfoProductVersion={#AppVersion}
 VersionInfoDescription={#AppName} Installer

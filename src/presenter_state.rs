@@ -9,6 +9,95 @@ use std::time::{Duration, Instant};
 
 use crate::model::{Presentation, Slide, SlideKind};
 
+/// Duração de um alerta ao vivo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum AlertDuration {
+    /// Some após 10 segundos.
+    #[default]
+    Seconds10,
+    /// Some após 30 segundos.
+    Seconds30,
+    /// Permanece até o operador dispensar.
+    Permanent,
+}
+
+impl AlertDuration {
+    /// Duração em segundos, ou `None` para permanente.
+    pub fn seconds(self) -> Option<u64> {
+        match self {
+            AlertDuration::Seconds10 => Some(10),
+            AlertDuration::Seconds30 => Some(30),
+            AlertDuration::Permanent => None,
+        }
+    }
+
+    /// Nome curto exibido na interface.
+    pub fn label(self) -> &'static str {
+        match self {
+            AlertDuration::Seconds10 => "10 s",
+            AlertDuration::Seconds30 => "30 s",
+            AlertDuration::Permanent => "Permanente",
+        }
+    }
+}
+
+/// Onde o alerta ao vivo deve aparecer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum AlertTarget {
+    /// Apenas na tela de exibição (monitor do público).
+    #[default]
+    Stage,
+    /// Apenas no monitor de retorno (Visão do Palco).
+    Return,
+    /// Nas duas telas.
+    Both,
+}
+
+impl AlertTarget {
+    /// Nome curto exibido na interface.
+    pub fn label(self) -> &'static str {
+        match self {
+            AlertTarget::Stage => "Exibição",
+            AlertTarget::Return => "Só retorno",
+            AlertTarget::Both => "Ambos",
+        }
+    }
+
+    /// `true` se o alerta deve ser desenhado na tela de exibição.
+    pub fn shows_on_stage(self) -> bool {
+        matches!(self, AlertTarget::Stage | AlertTarget::Both)
+    }
+
+    /// `true` se o alerta deve ser desenhado no retorno do palco.
+    pub fn shows_on_return(self) -> bool {
+        matches!(self, AlertTarget::Return | AlertTarget::Both)
+    }
+}
+
+/// Mensagem temporária exibida por cima do slide, sem trocar o slide ativo.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LiveAlert {
+    pub text: String,
+    pub duration: AlertDuration,
+    pub target: AlertTarget,
+    /// Instante em que o alerta foi enviado (para cálculo da expiração).
+    pub started_at: Instant,
+}
+
+impl LiveAlert {
+    /// Tempo restante antes de desaparecer, ou `None` se permanente.
+    pub fn remaining(&self) -> Option<Duration> {
+        self.duration
+            .seconds()
+            .map(|secs| Duration::from_secs(secs).saturating_sub(self.started_at.elapsed()))
+    }
+
+    /// `true` se a duração já terminou.
+    pub fn expired(&self) -> bool {
+        self.remaining().is_some_and(|r| r.is_zero())
+    }
+}
+
 /// Estado da apresentação em andamento.
 #[derive(Clone, Debug)]
 pub struct PresenterState {
@@ -40,6 +129,16 @@ pub struct PresenterState {
     pub notes_zoom: f32,
     /// Se a grade de miniaturas (ver todos os slides) está aberta.
     pub slide_grid_open: bool,
+    /// Alerta ao vivo atualmente ativo, se houver.
+    pub alert: Option<LiveAlert>,
+    /// Se a janela de composição de alerta está aberta.
+    pub alert_open: bool,
+    /// Texto em digitação na janela de alerta.
+    pub alert_draft: String,
+    /// Duração escolhida para o próximo alerta.
+    pub alert_duration: AlertDuration,
+    /// Destino escolhido para o próximo alerta.
+    pub alert_target: AlertTarget,
 }
 
 impl PresenterState {
@@ -62,6 +161,11 @@ impl PresenterState {
             edit_open: false,
             notes_zoom: 1.0,
             slide_grid_open: false,
+            alert: None,
+            alert_open: false,
+            alert_draft: String::new(),
+            alert_duration: AlertDuration::default(),
+            alert_target: AlertTarget::default(),
         }
     }
 
@@ -150,6 +254,47 @@ impl PresenterState {
     /// Volta a exibir todas as alternativas do slide de seleção.
     pub fn clear_option(&mut self) {
         self.selected_option = None;
+    }
+
+    /// Envia um alerta ao vivo, substituindo qualquer alerta anterior.
+    /// Texto vazio ou só espaços é recusado. Devolve `true` se enviado.
+    pub fn show_alert(
+        &mut self,
+        text: impl Into<String>,
+        duration: AlertDuration,
+        target: AlertTarget,
+    ) -> bool {
+        let text = text.into().trim().to_string();
+        if text.is_empty() {
+            return false;
+        }
+        self.alert = Some(LiveAlert {
+            text,
+            duration,
+            target,
+            started_at: Instant::now(),
+        });
+        true
+    }
+
+    /// Dispensa o alerta ativo (se houver). Devolve `true` se havia alerta.
+    pub fn dismiss_alert(&mut self) -> bool {
+        self.alert.take().is_some()
+    }
+
+    /// Alerta ainda vigente (ignora alertas cuja duração já terminou).
+    pub fn active_alert(&self) -> Option<&LiveAlert> {
+        self.alert.as_ref().filter(|a| !a.expired())
+    }
+
+    /// Remove o alerta se a duração terminou. Devolve `true` se removeu.
+    pub fn clear_expired_alert(&mut self) -> bool {
+        if self.alert.as_ref().is_some_and(LiveAlert::expired) {
+            self.alert = None;
+            true
+        } else {
+            false
+        }
     }
 
     /// Alterna a tela preta.
@@ -437,5 +582,73 @@ mod tests {
         assert_eq!(clamp_index(5, 0), 0);
         assert_eq!(clamp_index(5, 3), 2);
         assert_eq!(clamp_index(1, 3), 1);
+    }
+
+    #[test]
+    fn alert_requires_non_empty_text_and_does_not_change_slide() {
+        let p = demo();
+        let mut state = PresenterState::start(&p, 3);
+        let slide = state.active.clone();
+
+        assert!(!state.show_alert("   ", AlertDuration::Seconds10, AlertTarget::Stage));
+        assert!(state.active_alert().is_none());
+
+        assert!(state.show_alert(
+            "  Comunhão em 5 minutos  ",
+            AlertDuration::Seconds10,
+            AlertTarget::Stage
+        ));
+        let alert = state.active_alert().unwrap();
+        assert_eq!(alert.text, "Comunhão em 5 minutos");
+        assert_eq!(alert.duration, AlertDuration::Seconds10);
+        assert_eq!(alert.target, AlertTarget::Stage);
+        assert_eq!(state.active_index, 3);
+        assert_eq!(state.active, slide);
+        assert_eq!(state.display_slide(), Some(&slide));
+    }
+
+    #[test]
+    fn alert_replaces_previous_and_can_be_dismissed() {
+        let p = demo();
+        let mut state = PresenterState::start(&p, 0);
+
+        assert!(state.show_alert("Primeiro", AlertDuration::Seconds10, AlertTarget::Stage));
+        assert!(state.show_alert("Segundo", AlertDuration::Permanent, AlertTarget::Both));
+        assert_eq!(state.active_alert().unwrap().text, "Segundo");
+        assert!(state.dismiss_alert());
+        assert!(state.active_alert().is_none());
+        assert!(!state.dismiss_alert());
+    }
+
+    #[test]
+    fn alert_expires_after_duration_and_permanent_never_expires() {
+        let p = demo();
+        let mut state = PresenterState::start(&p, 0);
+
+        assert!(state.show_alert("Temporário", AlertDuration::Seconds10, AlertTarget::Stage));
+        state.alert.as_mut().unwrap().started_at = Instant::now() - Duration::from_secs(11);
+        assert!(state.active_alert().is_none());
+        assert!(state.clear_expired_alert());
+        assert!(state.alert.is_none());
+
+        assert!(state.show_alert("Fixo", AlertDuration::Permanent, AlertTarget::Stage));
+        state.alert.as_mut().unwrap().started_at = Instant::now() - Duration::from_secs(600);
+        assert_eq!(state.active_alert().unwrap().text, "Fixo");
+        assert!(!state.clear_expired_alert());
+    }
+
+    #[test]
+    fn alert_target_controls_stage_and_return_visibility() {
+        assert!(AlertTarget::Stage.shows_on_stage());
+        assert!(!AlertTarget::Stage.shows_on_return());
+        assert!(!AlertTarget::Return.shows_on_stage());
+        assert!(AlertTarget::Return.shows_on_return());
+        assert!(AlertTarget::Both.shows_on_stage());
+        assert!(AlertTarget::Both.shows_on_return());
+        assert_eq!(AlertDuration::Seconds10.seconds(), Some(10));
+        assert_eq!(AlertDuration::Seconds30.seconds(), Some(30));
+        assert_eq!(AlertDuration::Permanent.seconds(), None);
+        assert_eq!(AlertDuration::Seconds30.label(), "30 s");
+        assert_eq!(AlertTarget::Both.label(), "Ambos");
     }
 }

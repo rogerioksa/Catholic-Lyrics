@@ -51,22 +51,95 @@ impl AvisoItem {
 }
 
 /// Lista persistida em `biblioteca/avisos.json`.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AvisosDeck {
     pub items: Vec<AvisoItem>,
+    /// Campo legado (uma única imagem do relógio). Migrado para `clock_images`.
     pub clock_image_path: Option<String>,
+    /// Imagens exibidas pela apresentação de espera (com o relógio por cima).
+    pub clock_images: Vec<String>,
+    /// Título do slide personalizado da apresentação de espera (opcional).
+    pub clock_slide_title: String,
+    /// Texto do slide personalizado da apresentação de espera (opcional).
+    pub clock_slide_text: String,
+    /// Se a apresentação de espera troca de imagem automaticamente.
+    pub clock_auto_advance: bool,
+    /// Intervalo (segundos) entre trocas automáticas.
+    pub clock_interval_secs: u32,
+}
+
+impl Default for AvisosDeck {
+    fn default() -> Self {
+        Self {
+            items: Vec::new(),
+            clock_image_path: None,
+            clock_images: Vec::new(),
+            clock_slide_title: String::new(),
+            clock_slide_text: String::new(),
+            clock_auto_advance: true,
+            clock_interval_secs: 10,
+        }
+    }
+}
+
+/// Um slide da apresentação de espera (Imagem + Relógio).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ClockSlide {
+    /// Imagem exibida em tela cheia com o relógio por cima.
+    Image(String),
+    /// Slide personalizado de texto livre com o relógio.
+    Custom { title: String, text: String },
 }
 
 impl AvisosDeck {
+    /// Slides da apresentação de espera, na ordem: imagens e, ao final,
+    /// o slide personalizado (se houver título ou texto).
+    pub fn clock_slides(&self) -> Vec<ClockSlide> {
+        let mut slides = Vec::new();
+        for image in &self.clock_images {
+            if !image.trim().is_empty() {
+                slides.push(ClockSlide::Image(image.clone()));
+            }
+        }
+        if self.clock_images.is_empty()
+            && let Some(image) = self.clock_image_path.as_deref()
+            && !image.trim().is_empty()
+        {
+            slides.push(ClockSlide::Image(image.to_string()));
+        }
+        if !self.clock_slide_title.trim().is_empty() || !self.clock_slide_text.trim().is_empty() {
+            slides.push(ClockSlide::Custom {
+                title: self.clock_slide_title.clone(),
+                text: self.clock_slide_text.clone(),
+            });
+        }
+        slides
+    }
+
+    /// Migra o campo legado `clock_image_path` para `clock_images`.
+    pub fn normalize_clock_images(&mut self) {
+        if self.clock_images.is_empty()
+            && let Some(path) = self.clock_image_path.take()
+            && !path.trim().is_empty()
+        {
+            self.clock_images.push(path);
+        }
+    }
+
     pub fn load(path: &Path) -> Result<Self, String> {
         if !path.exists() {
             return Ok(Self::default());
         }
         let json = std::fs::read_to_string(path)
             .map_err(|error| format!("Não foi possível ler {}: {error}", path.display()))?;
-        serde_json::from_str(&json)
-            .map_err(|error| format!("Arquivo de avisos inválido {}: {error}", path.display()))
+        let mut deck: Self = serde_json::from_str(&json)
+            .map_err(|error| format!("Arquivo de avisos inválido {}: {error}", path.display()))?;
+        deck.normalize_clock_images();
+        if deck.clock_interval_secs == 0 {
+            deck.clock_interval_secs = 10;
+        }
+        Ok(deck)
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
@@ -206,13 +279,49 @@ pub fn show_stage(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
     }
 
     ui.ctx()
-        .request_repaint_after(std::time::Duration::from_secs(1));
+        .request_repaint_after(std::time::Duration::from_millis(200));
     ui.painter().rect_filled(ui.max_rect(), 0.0, Color32::BLACK);
 
     if clock_mode {
-        match app.avisos.clock_image_path.as_deref() {
-            Some(path) => draw_image_clock(ui, path),
-            None => show_stage_error(ui, "Nenhuma imagem foi configurada para o relógio."),
+        let slides = app.avisos.clock_slides();
+        if slides.is_empty() {
+            show_stage_error(
+                ui,
+                "Nenhuma imagem ou slide personalizado configurado para a espera.",
+            );
+            return;
+        }
+        // Troca automática entre os slides da apresentação de espera.
+        let interval =
+            std::time::Duration::from_secs(app.avisos.clock_interval_secs.clamp(3, 600) as u64);
+        let now = std::time::Instant::now();
+        match app.clock_last_advance {
+            None => app.clock_last_advance = Some(now),
+            Some(last) => {
+                if app.avisos.clock_auto_advance
+                    && slides.len() > 1
+                    && now.duration_since(last) >= interval
+                {
+                    app.clock_slide_index = (app.clock_slide_index + 1) % slides.len();
+                    app.clock_last_advance = Some(now);
+                }
+            }
+        }
+        let index = app.clock_slide_index.min(slides.len() - 1);
+        for slide in &slides {
+            if let ClockSlide::Image(path) = slide
+                && !Path::new(path).is_file()
+            {
+                show_stage_error(ui, &format!("Imagem não encontrada: {path}"));
+                if show_controls(app, &ctx) {
+                    close_stage(app, &ctx);
+                }
+                return;
+            }
+        }
+        match &slides[index] {
+            ClockSlide::Image(path) => draw_image_clock(ui, path),
+            ClockSlide::Custom { title, text } => draw_custom_clock_slide(ui, title, text),
         }
     } else {
         draw_active_notice(app, ui);
@@ -382,6 +491,60 @@ fn escape_html_attribute(value: &str) -> String {
 
 fn draw_image_clock(ui: &mut egui::Ui, path: &str) {
     draw_image(ui, path);
+    draw_clock_overlay(ui);
+}
+
+/// Slide personalizado da apresentação de espera: título e texto centralizados
+/// sobre fundo escuro, com o relógio no canto.
+fn draw_custom_clock_slide(ui: &mut egui::Ui, title: &str, text: &str) {
+    let rect = ui.max_rect();
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 0.0, Color32::from_rgb(0x10, 0x12, 0x18));
+    // Faixa de destaque no topo.
+    let accent = Color32::from_rgb(0xF5, 0x9E, 0x0B);
+    let bar_h = (rect.height() * 0.008).clamp(3.0, 12.0);
+    painter.rect_filled(
+        Rect::from_min_size(rect.min, vec2(rect.width(), bar_h)),
+        0.0,
+        accent,
+    );
+
+    let w = rect.width();
+    let h = rect.height();
+    let text_w = (w * 0.86).max(80.0);
+    let mut y = rect.top() + h * 0.14;
+
+    let title = title.trim();
+    if !title.is_empty() {
+        let size = (h * 0.10).clamp(24.0, 96.0);
+        let galley = painter.layout(
+            title.to_string(),
+            FontId::proportional(size),
+            accent,
+            text_w,
+        );
+        let pos = pos2(rect.center().x - galley.size().x * 0.5, y);
+        let gh = galley.size().y;
+        painter.galley(pos, galley, accent);
+        y += gh + h * 0.04;
+    }
+    let text = text.trim();
+    if !text.is_empty() {
+        let size = (h * 0.06).clamp(18.0, 60.0);
+        let galley = painter.layout(
+            text.to_string(),
+            FontId::proportional(size),
+            Color32::from_rgb(0xE8, 0xEA, 0xEF),
+            text_w,
+        );
+        let pos = pos2(rect.center().x - galley.size().x * 0.5, y);
+        painter.galley(pos, galley, Color32::from_rgb(0xE8, 0xEA, 0xEF));
+    }
+    draw_clock_overlay(ui);
+}
+
+/// Caixa do relógio local no canto inferior direito.
+fn draw_clock_overlay(ui: &mut egui::Ui) {
     let rect = ui.max_rect();
     let clock = crate::presenter::local_clock_hhmm();
     let font_size = (rect.height() * 0.12).clamp(58.0, 128.0);
@@ -461,8 +624,8 @@ fn show_controls(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) -
     let id = egui::ViewportId::from_hash_of("slides-avisos-control");
     let builder = egui::ViewportBuilder::default()
         .with_title("Catholic Lyrics · Controle de avisos")
-        .with_inner_size([460.0, 220.0])
-        .with_min_inner_size([360.0, 180.0])
+        .with_inner_size([500.0, 260.0])
+        .with_min_inner_size([360.0, 200.0])
         .with_resizable(false)
         .with_monitor(0);
     let mut exit = false;
@@ -487,17 +650,35 @@ fn show_controls(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) -
                     ui.label(title);
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
+                        let can_prev = current > 0;
+                        let can_next = current + 1 < total;
+                        if can_prev {
+                            crate::icons::icon_slot(
+                                ui,
+                                crate::icons::Icon::ChevronLeft,
+                                14.0,
+                                ui.visuals().text_color(),
+                            );
+                        }
                         if ui
-                            .add_enabled(current > 0, egui::Button::new("◀ Anterior"))
+                            .add_enabled(can_prev, egui::Button::new("Anterior"))
                             .clicked()
                         {
                             app.avisos_player.previous();
                         }
                         if ui
-                            .add_enabled(current + 1 < total, egui::Button::new("Próximo ▶"))
+                            .add_enabled(can_next, egui::Button::new("Próximo"))
                             .clicked()
                         {
                             app.avisos_player.advance();
+                        }
+                        if can_next {
+                            crate::icons::icon_slot(
+                                ui,
+                                crate::icons::Icon::ChevronRight,
+                                14.0,
+                                ui.visuals().text_color(),
+                            );
                         }
                     });
                     if ui.input(|input| {
@@ -515,8 +696,39 @@ fn show_controls(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) -
                     }
                 }
                 crate::app::Mode::ImagemRelogio => {
-                    ui.heading("Imagem + relógio");
-                    ui.label(crate::presenter::local_clock_hhmm());
+                    let slides = app.avisos.clock_slides();
+                    let total = slides.len().max(1);
+                    let index = app.clock_slide_index.min(total - 1);
+                    ui.heading("Apresentação de espera");
+                    ui.label(format!(
+                        "Slide {} de {} · {} (relógio)",
+                        index + 1,
+                        total,
+                        crate::presenter::local_clock_hhmm()
+                    ));
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_enabled(index > 0, egui::Button::new("Anterior"))
+                            .clicked()
+                        {
+                            app.clock_slide_index = index - 1;
+                            app.clock_last_advance = Some(std::time::Instant::now());
+                        }
+                        if ui
+                            .add_enabled(index + 1 < slides.len(), egui::Button::new("Próximo"))
+                            .clicked()
+                        {
+                            app.clock_slide_index = index + 1;
+                            app.clock_last_advance = Some(std::time::Instant::now());
+                        }
+                        ui.checkbox(
+                            &mut app.avisos.clock_auto_advance,
+                            format!(
+                                "Troca automática a cada {}s",
+                                app.avisos.clock_interval_secs.clamp(3, 600)
+                            ),
+                        );
+                    });
                 }
                 _ => {}
             }
@@ -550,6 +762,58 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
+    fn waiting_clock_slides_combine_multiple_images_and_custom_slide() {
+        let deck = AvisosDeck {
+            clock_images: vec!["a.png".into(), "b.png".into()],
+            clock_slide_title: "Missa".into(),
+            clock_slide_text: "Começaremos em instantes".into(),
+            clock_interval_secs: 15,
+            ..AvisosDeck::default()
+        };
+        let slides = deck.clock_slides();
+        assert_eq!(slides.len(), 3);
+        assert_eq!(slides[0], ClockSlide::Image("a.png".into()));
+        assert_eq!(slides[1], ClockSlide::Image("b.png".into()));
+        assert_eq!(
+            slides[2],
+            ClockSlide::Custom {
+                title: "Missa".into(),
+                text: "Começaremos em instantes".into()
+            }
+        );
+
+        // Somente slide personalizado (sem imagens) também funciona.
+        let custom_only = AvisosDeck {
+            clock_slide_title: "Aguarde".into(),
+            ..AvisosDeck::default()
+        };
+        assert_eq!(custom_only.clock_slides().len(), 1);
+
+        // Vazio não gera slides.
+        assert!(AvisosDeck::default().clock_slides().is_empty());
+
+        // Campo legado (clock_image_path) é migrado para a lista de imagens.
+        let mut legacy = AvisosDeck {
+            clock_image_path: Some("antiga.png".into()),
+            ..AvisosDeck::default()
+        };
+        legacy.normalize_clock_images();
+        assert_eq!(legacy.clock_images, vec!["antiga.png".to_string()]);
+        assert!(legacy.clock_image_path.is_none());
+        assert_eq!(legacy.clock_slides().len(), 1);
+    }
+
+    #[test]
+    fn old_avisos_json_without_clock_fields_uses_defaults() {
+        let old = r#"{"items":[{"titulo":"Aviso","conteudo":{"tipo":"texto","conteudo":"Olá"}}],"clock_image_path":"fundo.png"}"#;
+        let deck: AvisosDeck = serde_json::from_str(old).unwrap();
+        assert_eq!(deck.clock_image_path.as_deref(), Some("fundo.png"));
+        assert!(deck.clock_images.is_empty());
+        assert!(deck.clock_auto_advance);
+        assert_eq!(deck.clock_interval_secs, 10);
+    }
+
+    #[test]
     fn avisos_deck_roundtrips_text_images_local_video_and_youtube() {
         let deck = AvisosDeck {
             items: vec![
@@ -559,6 +823,11 @@ mod tests {
                 AvisoItem::youtube("Canal", "https://youtu.be/abcdefghijk"),
             ],
             clock_image_path: Some("fundo.png".into()),
+            clock_images: vec!["espera1.png".into(), "espera2.png".into()],
+            clock_slide_title: "Missa".into(),
+            clock_slide_text: "Início em instantes".into(),
+            clock_auto_advance: false,
+            clock_interval_secs: 12,
         };
 
         let json = serde_json::to_string(&deck).unwrap();
@@ -577,7 +846,8 @@ mod tests {
         assert_eq!(AvisosDeck::load(&missing).unwrap(), AvisosDeck::default());
         let deck = AvisosDeck {
             items: vec![AvisoItem::text("Missa", "A celebração começa às 19h.")],
-            clock_image_path: Some("imagem.png".to_string()),
+            clock_images: vec!["imagem.png".to_string()],
+            ..AvisosDeck::default()
         };
         deck.save(&path).unwrap();
         let loaded = AvisosDeck::load(&path).unwrap();

@@ -9,8 +9,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use egui::{Color32, RichText, Stroke, StrokeKind, pos2, vec2};
 
 use crate::app::CatholicLyricsApp;
-use crate::editor::{self, ACCENT_DARK, WARNING_COLOR};
+use crate::editor::{self, ACCENT, ACCENT_DARK, WARNING_COLOR};
 use crate::model::{NO_SECTION_LABEL, Severity, SlideKind, section_label};
+use crate::presenter_state::{AlertDuration, AlertTarget};
 use crate::render;
 
 /// Fundo escuro da tela do apresentador (estilo PowerPoint).
@@ -22,19 +23,28 @@ const LINE: Color32 = Color32::from_rgb(0x3A, 0x3A, 0x3A);
 /// do PowerPoint: slide atual à esquerda, próximo slide e anotações à
 /// direita, cronômetro/relógio no topo e navegação embaixo.
 pub fn show_presenter(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
-    // Mantém cronômetro e relógio atualizando.
+    // Mantém cronômetro, relógio e expiração do alerta atualizando.
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_millis(200));
+    app.presenter.clear_expired_alert();
 
     let exit_from_keys = handle_keys(app, ui.ctx());
     if exit_from_keys {
         app.exit_presenter();
+        // Apresentador isolado (aberto em outro processo pelo editor): ao
+        // sair do apresentador, fecha apenas este processo.
+        if app.presenter_isolated {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
         return;
     }
 
     let exit_from_stage = show_stage(app, ui.ctx());
     if exit_from_stage {
         app.exit_presenter();
+        if app.presenter_isolated {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
         return;
     }
 
@@ -48,6 +58,9 @@ pub fn show_presenter(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     main_panel(app, ui);
     if app.presenter.edit_open {
         edit_window(app, ui.ctx());
+    }
+    if app.presenter.alert_open {
+        alert_window(app, ui.ctx());
     }
 }
 
@@ -171,7 +184,7 @@ fn handle_keys(app: &mut CatholicLyricsApp, ctx: &egui::Context) -> bool {
         return false;
     }
 
-    let (next, prev, first, last, blackout, fullscreen, grid, edit, exit) =
+    let (next, prev, first, last, blackout, fullscreen, grid, edit, alert, exit) =
         ctx.input_mut(|input| {
             (
                 input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight)
@@ -193,6 +206,7 @@ fn handle_keys(app: &mut CatholicLyricsApp, ctx: &egui::Context) -> bool {
                     || input.consume_key(egui::Modifiers::NONE, egui::Key::F5),
                 input.consume_key(egui::Modifiers::NONE, egui::Key::G),
                 input.consume_key(egui::Modifiers::COMMAND, egui::Key::E),
+                input.consume_key(egui::Modifiers::ALT, egui::Key::A),
                 input.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
             )
         });
@@ -221,9 +235,16 @@ fn handle_keys(app: &mut CatholicLyricsApp, ctx: &egui::Context) -> bool {
     if edit {
         app.presenter.edit_open = !app.presenter.edit_open;
     }
-    // Com a grade aberta, Esc apenas fecha a grade (não encerra a apresentação).
+    if alert {
+        app.presenter.alert_open = !app.presenter.alert_open;
+    }
+    // Com a grade ou o compositor de alerta abertos, Esc apenas fecha a janela.
     if exit && app.presenter.slide_grid_open {
         app.presenter.slide_grid_open = false;
+        return false;
+    }
+    if exit && app.presenter.alert_open {
+        app.presenter.alert_open = false;
         return false;
     }
     exit
@@ -368,6 +389,13 @@ fn show_stage(app: &mut CatholicLyricsApp, ctx: &egui::Context) -> bool {
             .with_fullscreen(false)
             .with_decorations(true),
     };
+    // A apresentação imediata (emergência) sempre fica por cima das demais
+    // janelas, garantindo prioridade na exibição.
+    let builder = if app.presenter_priority {
+        builder.with_always_on_top()
+    } else {
+        builder
+    };
 
     let mut exit_requested = false;
     {
@@ -383,6 +411,10 @@ fn show_stage(app: &mut CatholicLyricsApp, ctx: &egui::Context) -> bool {
                 exit_requested = true;
             }
         });
+    }
+    if app.presenter_priority && !app.presenter_stage_focused {
+        app.presenter_stage_focused = true;
+        ctx.send_viewport_cmd_to(stage_id, egui::ViewportCommand::Focus);
     }
 
     exit_requested
@@ -409,82 +441,102 @@ fn right_panel(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                 ],
                 Stroke::new(1.0, LINE),
             );
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Próximo slide").color(FG_DIM).size(15.0));
-            });
-            ui.add_space(4.0);
 
-            let next_rect = {
-                let width = ui.available_width();
-                let height = (width * 9.0 / 16.0).max(67.5);
-                let (rect, _) = ui.allocate_exact_size(vec2(width, height), egui::Sense::hover());
-                rect
-            };
-            match app.presentation.slides.get(app.presenter.active_index + 1) {
-                Some(next) => {
-                    let next = next.clone();
-                    render::preview_in_rect(
-                        ui,
-                        &app.presentation,
-                        &next,
-                        None,
-                        app.presenter.active_index + 2,
-                        app.presentation.slides.len(),
-                        next_rect,
-                    );
-                    // Clique no próximo slide avança para ele.
-                    let response = ui.interact(
-                        next_rect,
-                        ui.id().with("next_slide_click"),
-                        egui::Sense::click(),
-                    );
-                    if response.hovered() {
-                        ui.ctx()
-                            .set_cursor_icon(egui::CursorIcon::PointingHand);
-                    }
-                    if response
-                        .on_hover_text("Clique para avançar para este slide")
+            // Rodapé fixo do painel: botão físico que substitui o “fechar” da
+            // barra de título (desabilitado no modo apresentador).
+            egui::Panel::bottom("presenter_close_panel")
+                .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 8)))
+                .show(ui, |ui| {
+                    let close_button =
+                        egui::Button::new(RichText::new("Fechar janela").size(15.0).strong())
+                            .min_size(vec2(ui.available_width(), 34.0));
+                    if ui
+                        .add(close_button)
+                        .on_hover_text("Fecha a janela do Catholic Lyrics")
                         .clicked()
                     {
-                        app.presenter.next(&app.presentation);
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                     }
-                }
-                None => {
-                    ui.weak("Este é o último slide.");
-                }
-            }
+                });
 
-            ui.add_space(10.0);
-            let rect = ui.max_rect();
-            ui.painter_at(rect).line_segment(
-                [
-                    pos2(rect.left(), rect.top()),
-                    pos2(rect.right(), rect.top()),
-                ],
-                Stroke::new(1.0, LINE),
-            );
-            ui.add_space(8.0);
+            egui::ScrollArea::vertical()
+                .id_salt("presenter_notes_scroll")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("Próximo slide").color(FG_DIM).size(15.0));
+                    });
+                    ui.add_space(4.0);
 
-            let notes = app
-                .presentation
-                .slides
-                .get(app.presenter.active_index)
-                .map(|slide| slide.notes.trim().to_string())
-                .unwrap_or_default();
-            let size = (15.0 * app.presenter.notes_zoom).clamp(10.0, 34.0);
-            if notes.is_empty() {
-                ui.label(RichText::new("Sem Anotações.").color(FG_DIM).size(size));
-            } else {
-                ui.label(RichText::new(notes).color(FG_DIM).size(size));
-            }
-            if app.presenter.has_pending_changes(&app.presentation) {
-                ui.add_space(8.0);
-                ui.colored_label(
-                    WARNING_COLOR,
-                    "Há edições ainda não exibidas ao público (Ctrl+E edita; o ícone de atualizar na barra inferior aplica)."
-                );
-            }
+                    let next_rect = {
+                        let width = ui.available_width();
+                        let height = (width * 9.0 / 16.0).max(67.5);
+                        let (rect, _) =
+                            ui.allocate_exact_size(vec2(width, height), egui::Sense::hover());
+                        rect
+                    };
+                    match app.presentation.slides.get(app.presenter.active_index + 1) {
+                        Some(next) => {
+                            let next = next.clone();
+                            render::preview_in_rect(
+                                ui,
+                                &app.presentation,
+                                &next,
+                                None,
+                                app.presenter.active_index + 2,
+                                app.presentation.slides.len(),
+                                next_rect,
+                            );
+                            // Clique no próximo slide avança para ele.
+                            let response = ui.interact(
+                                next_rect,
+                                ui.id().with("next_slide_click"),
+                                egui::Sense::click(),
+                            );
+                            if response.hovered() {
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                            }
+                            if response
+                                .on_hover_text("Clique para avançar para este slide")
+                                .clicked()
+                            {
+                                app.presenter.next(&app.presentation);
+                            }
+                        }
+                        None => {
+                            ui.weak("Este é o último slide.");
+                        }
+                    }
+
+                    ui.add_space(10.0);
+                    let rect = ui.max_rect();
+                    ui.painter_at(rect).line_segment(
+                        [pos2(rect.left(), rect.top()), pos2(rect.right(), rect.top())],
+                        Stroke::new(1.0, LINE),
+                    );
+                    ui.add_space(8.0);
+
+                    let notes = app
+                        .presentation
+                        .slides
+                        .get(app.presenter.active_index)
+                        .map(|slide| slide.notes.trim().to_string())
+                        .unwrap_or_default();
+                    let size = (15.0 * app.presenter.notes_zoom).clamp(10.0, 34.0);
+                    if notes.is_empty() {
+                        ui.label(RichText::new("Sem Anotações.").color(FG_DIM).size(size));
+                    } else {
+                        ui.label(RichText::new(notes).color(FG_DIM).size(size));
+                    }
+                    if app.presenter.has_pending_changes(&app.presentation) {
+                        ui.add_space(8.0);
+                        ui.colored_label(
+                            WARNING_COLOR,
+                            "Há edições ainda não exibidas ao público (Ctrl+E edita; o ícone de atualizar na barra inferior aplica).",
+                        );
+                    }
+                });
         });
 }
 
@@ -548,8 +600,24 @@ fn bottom_bar(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                     app.presenter.go_to(&app.presentation, current - 1);
                 }
 
-                // Direita: zoom das anotações.
+                // Direita: alerta ao vivo e zoom das anotações.
                 cols[2].with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let alert_color = if app.presenter.active_alert().is_some() {
+                        ACCENT
+                    } else {
+                        FG_DIM
+                    };
+                    if ui
+                        .button(
+                            RichText::new("Alerta (Alt+A)")
+                                .color(alert_color)
+                                .size(13.0),
+                        )
+                        .on_hover_text("Enviar mensagem temporária sem trocar o slide")
+                        .clicked()
+                    {
+                        app.presenter.alert_open = !app.presenter.alert_open;
+                    }
                     if ui
                         .button(RichText::new("A+").size(14.0))
                         .on_hover_text("Aumentar fonte das anotações")
@@ -791,6 +859,14 @@ fn main_panel(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(RichText::new(local_clock_hhmm()).size(20.0).color(FG_DIM));
+                    crate::editor::parallel_screens_badge(ui, app.parallel_screens);
+                    if app.presenter_priority {
+                        ui.label(
+                            RichText::new("Apresentação imediata (prioridade)")
+                                .size(13.0)
+                                .color(ACCENT),
+                        );
+                    }
                 });
             });
             ui.add_space(6.0);
@@ -851,6 +927,103 @@ fn edit_window(app: &mut CatholicLyricsApp, ctx: &egui::Context) {
             edit_panel_body(app, ui);
         });
     app.presenter.edit_open = open;
+}
+
+/// Janela flutuante para enviar ou dispensar um alerta ao vivo.
+fn alert_window(app: &mut CatholicLyricsApp, ctx: &egui::Context) {
+    let mut open = app.presenter.alert_open;
+    egui::Window::new("Alerta ao vivo")
+        .open(&mut open)
+        .default_width(440.0)
+        .show(ctx, |ui| {
+            ui.label("A mensagem aparece por cima do slide sem interromper a apresentação.");
+            ui.add_space(4.0);
+
+            ui.add(
+                egui::TextEdit::multiline(&mut app.presenter.alert_draft)
+                    .desired_rows(3)
+                    .hint_text("Ex.: comunhão em 5 minutos, cantores preparem o hino final"),
+            );
+
+            ui.add_space(6.0);
+            ui.label(RichText::new("Duração").strong());
+            ui.horizontal_wrapped(|ui| {
+                for duration in [
+                    AlertDuration::Seconds10,
+                    AlertDuration::Seconds30,
+                    AlertDuration::Permanent,
+                ] {
+                    if ui
+                        .selectable_label(
+                            app.presenter.alert_duration == duration,
+                            duration.label(),
+                        )
+                        .clicked()
+                    {
+                        app.presenter.alert_duration = duration;
+                    }
+                }
+            });
+
+            ui.add_space(6.0);
+            ui.label(RichText::new("Destino").strong());
+            ui.horizontal_wrapped(|ui| {
+                for target in [AlertTarget::Stage, AlertTarget::Return, AlertTarget::Both] {
+                    let retorno_indisponivel =
+                        matches!(target, AlertTarget::Return | AlertTarget::Both);
+                    let response = ui.add_enabled(
+                        !retorno_indisponivel,
+                        egui::Button::selectable(
+                            app.presenter.alert_target == target,
+                            target.label(),
+                        ),
+                    );
+                    if retorno_indisponivel {
+                        response.on_hover_text("Disponível com a Visão do Palco");
+                    } else if response.clicked() {
+                        app.presenter.alert_target = target;
+                    }
+                }
+            });
+            ui.weak("Exibição é a tela do público; retorno será a Visão do Palco.");
+
+            ui.add_space(8.0);
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui
+                    .button(RichText::new("Enviar alerta").color(ACCENT))
+                    .clicked()
+                {
+                    if app.presenter.show_alert(
+                        app.presenter.alert_draft.clone(),
+                        app.presenter.alert_duration,
+                        app.presenter.alert_target,
+                    ) {
+                        app.presenter.alert_draft.clear();
+                        app.presenter.alert_open = false;
+                    } else {
+                        app.toast("Digite a mensagem do alerta antes de enviar.", true);
+                    }
+                }
+                if ui.button("Dispensar").clicked() {
+                    app.presenter.dismiss_alert();
+                }
+                if let Some(alert) = app.presenter.active_alert() {
+                    let remaining = alert
+                        .remaining()
+                        .map(|d| format!("{} s", d.as_secs() + 1))
+                        .unwrap_or_else(|| "permanente".into());
+                    ui.label(
+                        RichText::new(format!("Ativo · {remaining}"))
+                            .color(ACCENT)
+                            .size(12.0),
+                    );
+                } else {
+                    ui.weak("Nenhum alerta ativo");
+                }
+            });
+        });
+    app.presenter.alert_open = open;
 }
 
 /// Painel central: edição ao vivo do slide ativo + grade para pular para qualquer slide.

@@ -57,25 +57,6 @@ fn main() -> ExitCode {
                 }
             }
         }
-        Ok(Command::ExportHtml { input, output }) => match storage::load_presentation(&input) {
-            Ok(presentation) => {
-                let output = output.unwrap_or_else(|| input.with_extension("html"));
-                match storage::write_html(&output, &presentation) {
-                    Ok(()) => {
-                        println!("HTML gerado em {}", output.display());
-                        ExitCode::SUCCESS
-                    }
-                    Err(err) => {
-                        eprintln!("Erro: {err}");
-                        ExitCode::from(2)
-                    }
-                }
-            }
-            Err(err) => {
-                eprintln!("Erro: {err}");
-                ExitCode::from(2)
-            }
-        },
         Ok(Command::Import {
             input,
             output,
@@ -160,8 +141,23 @@ fn main() -> ExitCode {
                 ExitCode::from(2)
             }
         },
-        Ok(Command::Edit { path }) => launch(path, false),
-        Ok(Command::Present { path }) => launch(path, true),
+        Ok(Command::Edit { path }) => launch(path, PresenterLaunch::default()),
+        Ok(Command::Present {
+            path,
+            isolated,
+            priority,
+            origem,
+            slide,
+        }) => launch(
+            path,
+            PresenterLaunch {
+                start_presenting: true,
+                isolated,
+                priority,
+                origem,
+                slide,
+            },
+        ),
         Err(message) => {
             eprintln!("Erro: {message}\n");
             print!("{HELP}");
@@ -170,33 +166,75 @@ fn main() -> ExitCode {
     }
 }
 
+/// Opções de abertura do apresentador em processo separado/isolado.
+#[derive(Default)]
+struct PresenterLaunch {
+    start_presenting: bool,
+    /// Ao sair do apresentador (Esc), fecha o processo.
+    isolated: bool,
+    /// Mantém o palco sempre no topo (apresentação imediata).
+    priority: bool,
+    /// Arquivo original da apresentação (mantido apenas no histórico).
+    origem: Option<PathBuf>,
+    /// Slide inicial (0 = primeiro).
+    slide: usize,
+}
+
 /// Abre a janela principal do Catholic Lyrics.
-fn launch(path: Option<PathBuf>, start_presenting: bool) -> ExitCode {
+fn launch(path: Option<PathBuf>, presenter: PresenterLaunch) -> ExitCode {
     let _webview_runtime = egui_webview::Runtime::new();
+    let start_presenting = presenter.start_presenting;
+
+    // Primeira instalação: os arquivos de apoio são criados agora. Só nesse
+    // caso o exemplo de boas-vindas é exibido e a biblioteca é carregada
+    // automaticamente; nas próximas aberturas inicia sempre com um novo.
+    let app_data_dir = catholic_lyrics::library::default_app_data_dir();
+    let first_run = match catholic_lyrics::library::initialize_support_files_at(&app_data_dir) {
+        Ok(first_run) => first_run,
+        Err(error) => {
+            rfd::MessageDialog::new()
+                .set_level(rfd::MessageLevel::Error)
+                .set_title("Não foi possível preparar Catholic Lyrics")
+                .set_description(error)
+                .show();
+            return ExitCode::from(1);
+        }
+    };
+
     let (presentation, file_path) = match path {
         Some(path) => match storage::load_presentation(&path) {
-            Ok(presentation) => (presentation, Some(path)),
+            Ok(presentation) => {
+                // Snapshot temporário criado pelo editor para abrir o
+                // apresentador em outro processo: apaga o arquivo após ler e
+                // usa o arquivo de origem (--origem), se houver, no histórico.
+                let is_snapshot = CatholicLyricsApp::is_presenter_snapshot(&path);
+                if is_snapshot {
+                    let _ = std::fs::remove_file(&path);
+                }
+                let file_path = match presenter.origem {
+                    Some(origem) => Some(origem),
+                    None if is_snapshot => None,
+                    None => Some(path),
+                };
+                (presentation, file_path)
+            }
             Err(err) => {
                 eprintln!("Erro: {err}");
                 return ExitCode::from(2);
             }
         },
-        None => (Presentation::demo(), None),
+        None => {
+            if first_run {
+                (Presentation::demo(), None)
+            } else {
+                (Presentation::new_empty(), None)
+            }
+        }
     };
 
     if start_presenting && presentation.slides.is_empty() {
         eprintln!("Erro: a apresentação não possui slides.");
         return ExitCode::from(2);
-    }
-
-    let app_data_dir = catholic_lyrics::library::default_app_data_dir();
-    if let Err(error) = catholic_lyrics::library::initialize_support_files_at(&app_data_dir) {
-        rfd::MessageDialog::new()
-            .set_level(rfd::MessageLevel::Error)
-            .set_title("Não foi possível preparar Catholic Lyrics")
-            .set_description(error)
-            .show();
-        return ExitCode::from(1);
     }
 
     // Ao abrir já apresentando, a tela do apresentador abre maximizada
@@ -205,14 +243,20 @@ fn launch(path: Option<PathBuf>, start_presenting: bool) -> ExitCode {
         .expect("O ícone de Catholic Lyrics precisa ser um PNG válido")
         .into_rgba8();
     let viewport = egui::ViewportBuilder::default()
-        .with_title("Catholic Lyrics")
+        .with_title(if start_presenting {
+            "Catholic Lyrics · Apresentador"
+        } else {
+            "Catholic Lyrics"
+        })
         .with_icon(egui::IconData {
             width: app_icon.width(),
             height: app_icon.height(),
             rgba: app_icon.into_raw(),
         })
         .with_inner_size([1160.0, 660.0])
-        .with_min_inner_size([900.0, 560.0]);
+        // Mínimo pequeno: abaixo de ~760px de largura a Montagem/Biblioteca
+        // empilham os painéis em vez de cortar conteúdo.
+        .with_min_inner_size([640.0, 480.0]);
     #[cfg(windows)]
     let viewport = viewport.with_transparent(true);
     let viewport = if start_presenting {
@@ -239,6 +283,9 @@ fn launch(path: Option<PathBuf>, start_presenting: bool) -> ExitCode {
                 presentation,
                 file_path,
                 start_presenting,
+                presenter.isolated,
+                presenter.priority,
+                presenter.slide,
             )) as Box<dyn eframe::App>)
         }),
     );

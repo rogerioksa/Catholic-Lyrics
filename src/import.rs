@@ -318,6 +318,7 @@ fn import_pptx_reader<R: Read + Seek>(
         title,
         author: String::new(),
         theme: Default::default(),
+        background_image: None,
         structure,
         slides,
     };

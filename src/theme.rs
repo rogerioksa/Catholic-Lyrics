@@ -32,8 +32,8 @@ pub struct ThemePalette {
     pub body: Color32,
     pub accent: Color32,
     pub muted: Color32,
-    /// Estilo visual de slide do PowerPoint (título centralizado em serifa,
-    /// corpo em serifa itálica, sem barra lateral de destaque).
+    /// Estilo visual de slide do PowerPoint/missal, adotado por todos os temas:
+    /// título Times centralizado, corpo Arial justificado, sem barra lateral.
     pub ppt_style: bool,
 }
 
@@ -79,7 +79,7 @@ impl ThemeId {
                 body: Color32::from_rgb(0xCB, 0xD5, 0xE1),
                 accent: Color32::from_rgb(0xF5, 0x9E, 0x0B),
                 muted: Color32::from_rgb(0x94, 0xA3, 0xB8),
-                ppt_style: false,
+                ppt_style: true,
             },
             ThemeId::Marfim => ThemePalette {
                 name: "Marfim",
@@ -87,8 +87,8 @@ impl ThemeId {
                 title: Color32::from_rgb(0x1F, 0x29, 0x37),
                 body: Color32::from_rgb(0x37, 0x41, 0x51),
                 accent: Color32::from_rgb(0xB4, 0x53, 0x09),
-                muted: Color32::from_rgb(0x78, 0x71, 0x6C),
-                ppt_style: false,
+                muted: Color32::from_rgb(0x6B, 0x62, 0x57),
+                ppt_style: true,
             },
             ThemeId::Aurora => ThemePalette {
                 name: "Aurora",
@@ -97,7 +97,7 @@ impl ThemeId {
                 body: Color32::from_rgb(0xE9, 0xD5, 0xFF),
                 accent: Color32::from_rgb(0xF0, 0xAB, 0xFC),
                 muted: Color32::from_rgb(0xA7, 0x8B, 0xFA),
-                ppt_style: false,
+                ppt_style: true,
             },
             ThemeId::Folha => ThemePalette {
                 name: "Folha",
@@ -106,7 +106,7 @@ impl ThemeId {
                 body: Color32::from_rgb(0xD1, 0xFA, 0xE5),
                 accent: Color32::from_rgb(0xFD, 0xE0, 0x47),
                 muted: Color32::from_rgb(0x6E, 0xE7, 0xB7),
-                ppt_style: false,
+                ppt_style: true,
             },
             ThemeId::Carmesim => ThemePalette {
                 name: "Carmesim",
@@ -115,7 +115,7 @@ impl ThemeId {
                 body: Color32::from_rgb(0xFE, 0xCA, 0xCA),
                 accent: Color32::from_rgb(0xFC, 0xA5, 0xA5),
                 muted: Color32::from_rgb(0xF8, 0x71, 0x71),
-                ppt_style: false,
+                ppt_style: true,
             },
         }
     }
@@ -156,7 +156,12 @@ mod tests {
     #[test]
     fn theme_default_is_missal() {
         assert_eq!(ThemeId::default(), ThemeId::Missal);
-        assert!(ThemeId::Missal.palette().ppt_style);
-        assert!(!ThemeId::Noite.palette().ppt_style);
+        // Todos os temas adotam o perfil visual do Missal.
+        for theme in ThemeId::ALL {
+            assert!(
+                theme.palette().ppt_style,
+                "tema {theme:?} sem perfil Missal"
+            );
+        }
     }
 }

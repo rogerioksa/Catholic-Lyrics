@@ -5,6 +5,12 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 
 pub const BINGO_MAX: u32 = 90;
+/// Quantidade mínima de bolas do Bingo (uma por letra B-I-N-G-O).
+pub const BINGO_MIN_BALLS: u32 = 5;
+/// Quantidade máxima de bolas do Bingo.
+pub const BINGO_MAX_BALLS: u32 = 90;
+/// Quantidade padrão de bolas do Bingo (B-I-N-G-O com 15 números por letra).
+pub const BINGO_DEFAULT_BALLS: u32 = 75;
 pub const MAX_POOL_SIZE: usize = 100_000;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,6 +30,10 @@ pub struct SorteioConfig {
     pub maximo: u32,
     pub numeros_lista: String,
     pub quantidade: usize,
+    /// Inclui o número 0 no sorteio (“Zero (Preencher)”).
+    pub incluir_zero: bool,
+    /// Números ou faixas excluídos do sorteio (ex.: `8, 15, 40, 70, 20-30`).
+    pub excluir: String,
 }
 
 impl Default for SorteioConfig {
@@ -35,13 +45,15 @@ impl Default for SorteioConfig {
             maximo: 100,
             numeros_lista: String::new(),
             quantidade: 1,
+            incluir_zero: false,
+            excluir: String::new(),
         }
     }
 }
 
 impl SorteioConfig {
     pub fn pool(&self) -> Result<Vec<u32>, String> {
-        let numbers = match self.fonte {
+        let mut numbers = match self.fonte {
             SorteioFonte::Faixa => {
                 if self.minimo > self.maximo {
                     return Err("O início da faixa deve ser menor ou igual ao fim.".to_string());
@@ -56,6 +68,21 @@ impl SorteioConfig {
             }
             SorteioFonte::Lista => parse_number_list(&self.numeros_lista)?,
         };
+        if self.incluir_zero && !numbers.contains(&0) {
+            if numbers.len() >= MAX_POOL_SIZE {
+                return Err(format!(
+                    "A lista pode conter no máximo {MAX_POOL_SIZE} números."
+                ));
+            }
+            numbers.insert(0, 0);
+        }
+        let excluded = parse_exclusion_list(&self.excluir)?;
+        if !excluded.is_empty() {
+            numbers.retain(|number| !excluded.contains(number));
+        }
+        if numbers.is_empty() {
+            return Err("Nenhum número disponível para sortear após as exclusões.".to_string());
+        }
         if self.quantidade == 0 {
             return Err("Informe uma quantidade maior que zero.".to_string());
         }
@@ -68,6 +95,54 @@ impl SorteioConfig {
         }
         Ok(numbers)
     }
+}
+
+/// Interpreta a lista de exclusões (“Excluir”): números e faixas separados por
+/// vírgula, ponto e vírgula ou quebra de linha. Vazio devolve conjunto vazio.
+pub fn parse_exclusion_list(input: &str) -> Result<HashSet<u32>, String> {
+    let mut excluded = HashSet::new();
+    for entry in input.split([',', ';', '\n', '\r']) {
+        let entry = entry.trim();
+        if entry.is_empty() {
+            continue;
+        }
+        let normalized = entry.replace(['–', '—'], "-");
+        if normalized.contains('-') {
+            let mut endpoints = normalized.split('-');
+            let start_text = endpoints.next().unwrap_or_default().trim();
+            let end_text = endpoints.next().unwrap_or_default().trim();
+            if endpoints.next().is_some() || start_text.is_empty() || end_text.is_empty() {
+                return Err(format!("A faixa “{entry}” deve usar o formato início-fim."));
+            }
+            let start = start_text
+                .parse::<u32>()
+                .map_err(|_| format!("“{start_text}” não é um número inteiro válido."))?;
+            let end = end_text
+                .parse::<u32>()
+                .map_err(|_| format!("“{end_text}” não é um número inteiro válido."))?;
+            if start > end {
+                return Err(format!(
+                    "O início da faixa {start}-{end} deve ser menor ou igual ao fim."
+                ));
+            }
+            if u64::from(end) - u64::from(start) + 1 > MAX_POOL_SIZE as u64 {
+                return Err(format!(
+                    "A lista de exclusões pode conter no máximo {MAX_POOL_SIZE} números."
+                ));
+            }
+            for number in start..=end {
+                excluded.insert(number);
+            }
+        } else {
+            for token in entry.split_whitespace() {
+                let number = token
+                    .parse::<u32>()
+                    .map_err(|_| format!("“{token}” não é um número inteiro válido."))?;
+                excluded.insert(number);
+            }
+        }
+    }
+    Ok(excluded)
 }
 
 pub fn parse_number_list(input: &str) -> Result<Vec<u32>, String> {
@@ -140,10 +215,28 @@ fn push_unique_number(
     Ok(())
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BingoConfig {
     pub imagem_fundo: Option<String>,
+    /// Quantidade de bolas do Bingo (5 a 90; padrão 75 = B-I-N-G-O com 15 por letra).
+    pub bolas: u32,
+}
+
+impl Default for BingoConfig {
+    fn default() -> Self {
+        Self {
+            imagem_fundo: None,
+            bolas: BINGO_DEFAULT_BALLS,
+        }
+    }
+}
+
+impl BingoConfig {
+    /// Quantidade de bolas normalizada para o intervalo suportado.
+    pub fn bolas_efetivas(&self) -> u32 {
+        self.bolas.clamp(BINGO_MIN_BALLS, BINGO_MAX_BALLS)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -186,8 +279,8 @@ pub fn default_modules_path() -> PathBuf {
     crate::library::default_library_base_dir().join("modulos.json")
 }
 
-pub fn bingo_pool() -> Vec<u32> {
-    (1..=BINGO_MAX).collect()
+pub fn bingo_pool(bolas: u32) -> Vec<u32> {
+    (1..=bolas.clamp(BINGO_MIN_BALLS, BINGO_MAX_BALLS)).collect()
 }
 
 pub fn show_operator(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
@@ -231,16 +324,21 @@ fn show_stage(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) -> b
             0.0,
             egui::Color32::from_rgba_unmultiplied(0, 0, 0, 115),
         );
-        draw_numbers(
-            ui,
-            if bingo_mode { "BINGO" } else { "SORTEIO" },
-            if bingo_mode {
-                app.bingo_draw.as_ref()
-            } else {
-                app.sorteio_draw.as_ref()
-            },
-            app.module_history_page,
-        );
+        if bingo_mode {
+            draw_bingo_board(
+                ui,
+                ui.max_rect(),
+                app.bingo_draw.as_ref(),
+                app.modulos.bingo.bolas_efetivas(),
+            );
+        } else {
+            draw_numbers(
+                ui,
+                "SORTEIO",
+                app.sorteio_draw.as_ref(),
+                app.module_history_page,
+            );
+        }
         exit_requested = ui.input(|input| {
             input.key_pressed(egui::Key::Escape) || input.viewport().close_requested()
         });
@@ -346,6 +444,153 @@ fn draw_numbers(ui: &mut egui::Ui, title: &str, draw: Option<&NumberDraw>, reque
     }
 }
 
+/// Desenha o tabuleiro do Bingo no estilo B-I-N-G-O: 5 colunas coloridas (uma
+/// por letra) com os números em faixas iguais — 75 bolas = 15 por coluna
+/// (B 1–15, I 16–30, N 31–45, G 46–60, O 61–75). Os sorteados mudam de cor e
+/// o último sorteado é destacado.
+pub fn draw_bingo_board(ui: &egui::Ui, rect: egui::Rect, draw: Option<&NumberDraw>, bolas: u32) {
+    if rect.width() < 20.0 || rect.height() < 20.0 {
+        return;
+    }
+    let painter = ui.painter_at(rect);
+    let bolas = bolas.clamp(BINGO_MIN_BALLS, BINGO_MAX_BALLS);
+    let drawn: HashSet<u32> = draw
+        .map(|draw| draw.drawn().iter().copied().collect())
+        .unwrap_or_default();
+    let latest = draw.and_then(|draw| draw.drawn().last().copied());
+
+    const LETTERS: [&str; 5] = ["B", "I", "N", "G", "O"];
+    let colors = [
+        egui::Color32::from_rgb(0x1F, 0x77, 0xB5),
+        egui::Color32::from_rgb(0x2E, 0x8B, 0x57),
+        egui::Color32::from_rgb(0xD9, 0x82, 0x0E),
+        egui::Color32::from_rgb(0x25, 0x63, 0xEB),
+        egui::Color32::from_rgb(0xDC, 0x26, 0x48),
+    ];
+
+    let margin_x = (rect.width() * 0.02).clamp(6.0, 60.0);
+    let margin_y = (rect.height() * 0.025).clamp(4.0, 40.0);
+    let gap = (rect.width() * 0.006).clamp(2.0, 12.0);
+    let col_w = ((rect.width() - margin_x * 2.0 - gap * 4.0) / 5.0).max(10.0);
+    let rows = bolas.div_ceil(5) as usize;
+    let header_h = (rect.height() * 0.075).clamp(14.0, 78.0);
+    let top = rect.top() + margin_y;
+    let grid_top = top + header_h + gap;
+    let grid_bottom = rect.bottom() - margin_y;
+    let row_h =
+        ((grid_bottom - grid_top - gap * (rows.saturating_sub(1)) as f32) / rows as f32).max(4.0);
+
+    for (column, letter) in LETTERS.iter().enumerate() {
+        let x = rect.left() + margin_x + column as f32 * (col_w + gap);
+        let header = egui::Rect::from_min_size(egui::pos2(x, top), egui::vec2(col_w, header_h));
+        painter.rect_filled(header, 5.0, colors[column]);
+        painter.text(
+            header.center(),
+            egui::Align2::CENTER_CENTER,
+            *letter,
+            egui::FontId::proportional((header_h * 0.62).clamp(9.0, 68.0)),
+            egui::Color32::WHITE,
+        );
+        for row in 0..rows {
+            let number = (column * rows + row + 1) as u32;
+            if number > bolas {
+                break;
+            }
+            let y = grid_top + row as f32 * (row_h + gap);
+            let tile = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(col_w, row_h));
+            let is_drawn = drawn.contains(&number);
+            let is_latest = latest == Some(number);
+            let fill = if is_latest {
+                egui::Color32::from_rgb(0xFF, 0xD7, 0x5A)
+            } else if is_drawn {
+                egui::Color32::from_rgb(0x2B, 0x30, 0x40)
+            } else {
+                egui::Color32::from_rgb(0xF2, 0xF2, 0xF2)
+            };
+            painter.rect_filled(tile, 3.0, fill);
+            painter.rect_stroke(
+                tile,
+                3.0,
+                egui::Stroke::new(
+                    1.0,
+                    if is_drawn {
+                        colors[column]
+                    } else {
+                        egui::Color32::from_gray(205)
+                    },
+                ),
+                egui::StrokeKind::Inside,
+            );
+            let text_color = if is_latest {
+                egui::Color32::from_rgb(0x1B, 0x14, 0x08)
+            } else if is_drawn {
+                egui::Color32::WHITE
+            } else {
+                egui::Color32::from_rgb(0x33, 0x33, 0x33)
+            };
+            painter.text(
+                tile.center(),
+                egui::Align2::CENTER_CENTER,
+                number.to_string(),
+                egui::FontId::proportional((row_h * 0.6).clamp(6.0, 42.0)),
+                text_color,
+            );
+        }
+    }
+}
+
+/// Lista dos números já sorteados (chips), com o último destacado.
+pub fn show_drawn_list(
+    ui: &mut egui::Ui,
+    id_salt: &str,
+    drawn: &[u32],
+    total: usize,
+    max_height: f32,
+) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label(egui::RichText::new(format!("Números sorteados ({})", drawn.len())).strong());
+        ui.weak(format!("de {total}"));
+    });
+    if drawn.is_empty() {
+        ui.weak("Nenhum número sorteado ainda.");
+        return;
+    }
+    let latest = drawn.last().copied();
+    egui::ScrollArea::vertical()
+        .id_salt(id_salt)
+        .max_height(max_height)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for number in drawn {
+                    let is_latest = Some(*number) == latest;
+                    let fill = if is_latest {
+                        egui::Color32::from_rgb(0xFF, 0xD7, 0x5A)
+                    } else {
+                        ui.visuals().widgets.inactive.bg_fill
+                    };
+                    let text = if is_latest {
+                        egui::RichText::new(format!("{number:02}"))
+                            .monospace()
+                            .strong()
+                            .color(egui::Color32::from_rgb(0x1B, 0x14, 0x08))
+                    } else {
+                        egui::RichText::new(format!("{number:02}"))
+                            .monospace()
+                            .strong()
+                    };
+                    egui::Frame::new()
+                        .fill(fill)
+                        .corner_radius(4.0)
+                        .inner_margin(egui::Margin::symmetric(6, 2))
+                        .show(ui, |ui| {
+                            ui.label(text);
+                        });
+                }
+            });
+        });
+}
+
 pub(crate) fn show_sorteio_controls(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
     let mut exit = false;
     ui.group(|ui| {
@@ -386,9 +631,9 @@ pub(crate) fn show_sorteio_controls(app: &mut crate::app::CatholicLyricsApp, ui:
 
 pub(crate) fn show_bingo_controls(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
     let mut exit = false;
-    ui.add_space(12.0);
+    let bolas = app.modulos.bingo.bolas_efetivas();
     ui.group(|ui| {
-        ui.heading("Controle do Bingo · 1 a 90");
+        ui.heading(format!("Controle do Bingo · 1 a {bolas}"));
         ui.horizontal(|ui| {
             ui.radio_value(&mut app.bingo_auto, true, "Chamadas pelo sistema");
             ui.radio_value(&mut app.bingo_auto, false, "Entrada manual");
@@ -400,7 +645,10 @@ pub(crate) fn show_bingo_controls(app: &mut crate::app::CatholicLyricsApp, ui: &
                 .as_ref()
                 .is_some_and(|draw| !draw.is_finished());
             if ui
-                .add_enabled(can_draw, egui::Button::new("Sortear número pelo sistema"))
+                .add_enabled(
+                    can_draw,
+                    egui::Button::new(egui::RichText::new("Sortear").strong()),
+                )
                 .clicked()
             {
                 app.draw_next_bingo_number();
@@ -409,7 +657,7 @@ pub(crate) fn show_bingo_controls(app: &mut crate::app::CatholicLyricsApp, ui: &
             ui.horizontal(|ui| {
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut app.bingo_manual_input)
-                        .hint_text("Digite um número de 1 a 90")
+                        .hint_text(format!("Digite um número de 1 a {bolas}"))
                         .desired_width(220.0),
                 );
                 let submit = ui.button("Exibir número").clicked()
@@ -424,7 +672,7 @@ pub(crate) fn show_bingo_controls(app: &mut crate::app::CatholicLyricsApp, ui: &
             });
         }
         let drawn = app.bingo_draw.as_ref().map_or(0, |draw| draw.drawn().len());
-        ui.label(format!("{drawn} números chamados"));
+        ui.label(format!("{drawn} de {bolas} números chamados"));
         if app.bingo_draw.as_ref().is_some_and(NumberDraw::is_finished) {
             ui.label("Todos os números já foram chamados.");
         }
@@ -437,7 +685,6 @@ pub(crate) fn show_bingo_controls(app: &mut crate::app::CatholicLyricsApp, ui: &
                 exit = true;
             }
         });
-        show_history_paging_controls(app, ui);
         if let Some(error) = &app.module_control_error {
             ui.colored_label(egui::Color32::LIGHT_RED, error);
         }
@@ -459,11 +706,19 @@ fn show_history_paging_controls(app: &mut crate::app::CatholicLyricsApp, ui: &mu
     let pages = drawn_count.div_ceil(90).max(1);
     app.module_history_page = app.module_history_page.min(pages - 1);
     ui.horizontal(|ui| {
+        let can_prev = app.module_history_page > 0;
+        crate::icons::icon_slot(
+            ui,
+            crate::icons::Icon::ChevronLeft,
+            14.0,
+            if can_prev {
+                ui.visuals().text_color()
+            } else {
+                ui.visuals().weak_text_color()
+            },
+        );
         if ui
-            .add_enabled(
-                app.module_history_page > 0,
-                egui::Button::new("◀ Histórico anterior"),
-            )
+            .add_enabled(can_prev, egui::Button::new("Histórico anterior"))
             .clicked()
         {
             app.module_history_page -= 1;
@@ -473,15 +728,23 @@ fn show_history_paging_controls(app: &mut crate::app::CatholicLyricsApp, ui: &mu
             app.module_history_page + 1,
             pages
         ));
+        let can_next = app.module_history_page + 1 < pages;
         if ui
-            .add_enabled(
-                app.module_history_page + 1 < pages,
-                egui::Button::new("Histórico seguinte ▶"),
-            )
+            .add_enabled(can_next, egui::Button::new("Histórico seguinte"))
             .clicked()
         {
             app.module_history_page += 1;
         }
+        crate::icons::icon_slot(
+            ui,
+            crate::icons::Icon::ChevronRight,
+            14.0,
+            if can_next {
+                ui.visuals().text_color()
+            } else {
+                ui.visuals().weak_text_color()
+            },
+        );
     });
 }
 
@@ -666,8 +929,79 @@ mod tests {
     }
 
     #[test]
-    fn default_bingo_range_is_one_through_ninety() {
-        assert_eq!(bingo_pool(), (1..=90).collect::<Vec<_>>());
+    fn default_bingo_range_is_one_through_configured_balls() {
+        assert_eq!(
+            bingo_pool(BINGO_DEFAULT_BALLS),
+            (1..=75).collect::<Vec<_>>()
+        );
+        assert_eq!(bingo_pool(BINGO_MAX_BALLS), (1..=90).collect::<Vec<_>>());
+        assert_eq!(BingoConfig::default().bolas, 75);
+        assert_eq!(
+            BingoConfig {
+                bolas: 5,
+                ..Default::default()
+            }
+            .bolas_efetivas(),
+            5
+        );
+        assert_eq!(
+            BingoConfig {
+                bolas: 999,
+                ..Default::default()
+            }
+            .bolas_efetivas(),
+            90
+        );
+    }
+
+    #[test]
+    fn sorteio_config_excludes_numbers_and_includes_zero() {
+        let config = SorteioConfig {
+            minimo: 1,
+            maximo: 20,
+            incluir_zero: true,
+            excluir: "8, 15, 20-30".into(),
+            quantidade: 5,
+            ..SorteioConfig::default()
+        };
+        let pool = config.pool().unwrap();
+        assert_eq!(pool[0], 0);
+        assert!(!pool.contains(&8));
+        assert!(!pool.contains(&15));
+        assert!(!pool.contains(&20));
+        assert!(pool.contains(&19));
+        assert_eq!(pool.len(), 18); // 0 + 1..=20 menos 8, 15 e 20
+
+        let too_many = SorteioConfig {
+            quantidade: 999,
+            ..config
+        };
+        assert!(too_many.pool().is_err());
+
+        assert_eq!(parse_exclusion_list("").unwrap().len(), 0);
+        assert_eq!(
+            parse_exclusion_list("8, 15, 40, 70, 20-30").unwrap().len(),
+            4 + 11
+        );
+        assert!(parse_exclusion_list("8, x").is_err());
+        assert!(parse_exclusion_list("30-20").is_err());
+    }
+
+    #[test]
+    fn bingo_board_columns_follow_letter_ranges() {
+        // 75 bolas: B 1–15, I 16–30, N 31–45, G 46–60, O 61–75.
+        let bolas = 75u32;
+        let rows = bolas.div_ceil(5) as usize;
+        assert_eq!(rows, 15);
+        let column_numbers = |column: usize| -> Vec<u32> {
+            (0..rows)
+                .map(|row| (column * rows + row + 1) as u32)
+                .filter(|number| *number <= bolas)
+                .collect()
+        };
+        assert_eq!(column_numbers(0), (1..=15).collect::<Vec<_>>());
+        assert_eq!(column_numbers(1), (16..=30).collect::<Vec<_>>());
+        assert_eq!(column_numbers(4), (61..=75).collect::<Vec<_>>());
     }
 
     #[test]
@@ -680,10 +1014,13 @@ mod tests {
                 fonte: SorteioFonte::Lista,
                 numeros_lista: "5, 15, 25".into(),
                 quantidade: 2,
+                incluir_zero: true,
+                excluir: "8, 15, 20-30".into(),
                 ..SorteioConfig::default()
             },
             bingo: BingoConfig {
                 imagem_fundo: Some("fundo-bingo.jpg".into()),
+                bolas: 90,
             },
         };
         config.save(&path).unwrap();
@@ -691,5 +1028,14 @@ mod tests {
         let _ = std::fs::remove_file(path);
 
         assert_eq!(loaded, config);
+    }
+
+    #[test]
+    fn old_module_config_without_new_fields_uses_defaults() {
+        let old = r#"{"sorteio":{"imagem_fundo":null,"fonte":"faixa","minimo":1,"maximo":100,"numeros_lista":"","quantidade":1},"bingo":{"imagem_fundo":null}}"#;
+        let config: ModulosConfig = serde_json::from_str(old).unwrap();
+        assert!(!config.sorteio.incluir_zero);
+        assert_eq!(config.sorteio.excluir, "");
+        assert_eq!(config.bingo.bolas, BINGO_DEFAULT_BALLS);
     }
 }
