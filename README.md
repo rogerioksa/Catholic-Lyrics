@@ -2,7 +2,7 @@
 
 ![Marca Catholic Lyrics](assets/brand/logo.png)
 
-[![Versão](https://img.shields.io/badge/versão-1.0.0-blue)](https://github.com/rogerioksa/Catholic-Lyrics/releases/latest)
+[![Versão](https://img.shields.io/badge/versão-1.0.2-blue)](https://github.com/rogerioksa/Catholic-Lyrics/releases/latest)
 [![Download](https://img.shields.io/badge/download-instalador-green)](https://github.com/rogerioksa/Catholic-Lyrics/releases/latest)
 [![Licença](https://img.shields.io/badge/licença-MIT-lightgrey)](LICENSE)
 
