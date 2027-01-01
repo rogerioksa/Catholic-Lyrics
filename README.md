@@ -245,7 +245,7 @@ quando executado a partir de um terminal a saída é anexada ao console existent
 | **Título / Tema / Salvar** | Somente na aba **Montagem** (segunda linha do topo): título da apresentação, tema visual e botão **Salvar** (grava a apresentação; Ctrl+S). |
 
 **Abas do editor:** **Principal**, **Montagem**, **Biblioteca**, o menu **Festas** (Avisos,
-Sorteio e Bingo), **Sobre** e **Configurações** (o modo apresentação é aberto pelo botão
+Sorteio e Bingo), **Configurações** e, por último, **Sobre** (o modo apresentação é aberto pelo botão
 **Apresentar (F5)**, no topo).
 
 - **Principal** (página rolável): explicação breve do aplicativo (“O que é Catholic Lyrics”), cartões de
