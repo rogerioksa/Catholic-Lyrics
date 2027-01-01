@@ -151,7 +151,7 @@ As dependências são baixadas e compiladas automaticamente pelo Cargo.
 ## Como compilar e executar
 
 ```powershell
-# Executar em modo de desenvolvimento (abre o editor com o modelo demonstrativo)
+# Executar em modo de desenvolvimento (na primeira execução, abre com o modelo demonstrativo)
 cargo run
 
 # Abrir um arquivo
@@ -244,8 +244,9 @@ quando executado a partir de um terminal a saída é anexada ao console existent
 | **Ajuda** | Janela com atalhos, fluxo e dicas. |
 | **Título / Tema / Salvar** | Somente na aba **Montagem** (segunda linha do topo): título da apresentação, tema visual e botão **Salvar** (grava a apresentação; Ctrl+S). |
 
-**Abas do editor:** **Principal**, **Montagem**, **Biblioteca** e **Sobre** (o modo apresentação é
-aberto pelo botão **Apresentar (F5)**, no topo).
+**Abas do editor:** **Principal**, **Montagem**, **Biblioteca**, o menu **Festas** (Avisos,
+Sorteio e Bingo), **Sobre** e **Configurações** (o modo apresentação é aberto pelo botão
+**Apresentar (F5)**, no topo).
 
 - **Principal** (página rolável): explicação breve do aplicativo (“O que é Catholic Lyrics”), cartões de
   visão geral (slides, biblioteca, estrutura, tema) e **histórico das últimas 5 apresentações
@@ -324,7 +325,7 @@ Layout no estilo da tela do apresentador do PowerPoint (fundo escuro, sem barra 
   apresentador (`Sem Anotações.` quando vazias), com zoom pelos botões **A−/A+** no canto inferior direito.
 - **Barra inferior:** grade de miniaturas (ícone de quadrados ou tecla **G**) para saltar direto a
   qualquer slide; ícone de atualizar (aparece quando há edição pendente); tela preta (**B**);
-  navegação `◀ Slide X de N ▶` com faixa de progresso clicável.
+  navegação `◀ Slide X de N ▶`.
 - **Seletor de arquivo (topo, ao lado do cronômetro):** lista as apresentações recentes projetadas
   (histórico) e **Abrir arquivo da montagem…**; selecionar outro arquivo (ex.: outra missa gerada
   na montagem) carrega o JSON e reinicia a exibição do primeiro slide, sem sair do apresentador.
@@ -426,7 +427,7 @@ Na estrutura **Padrão** (3 seções), o conteúdo classificado como *Liturgia d
 
 ### Classificação automática (importação e linha de comando)
 
-Na importação (`slides importar --estrutura …`) e no comando `slides estrutura`, cada slide é
+Na importação (`catholic-lyrics importar --estrutura …`) e no comando `catholic-lyrics estrutura`, cada slide é
 classificado por palavras-chave (sem diferenciar maiúsculas/minúsculas ou acentos) no **título**
 (peso maior) e no **texto/alternativas**:
 
@@ -444,7 +445,7 @@ Regras:
 - Slides **sem nenhuma palavra-chave** herdam a seção do slide anterior.
 - O **primeiro slide** (capa), quando o título não indica outra seção, vai para a primeira seção
   da estrutura (**Ritos Iniciais**).
-- A classificação é refeita a partir do texto a cada reclassificação (`slides estrutura`), então
+- A classificação é refeita a partir do texto a cada reclassificação (`catholic-lyrics estrutura`), então
   você pode alternar entre Padrão, Alternativo e Completo quando quiser.
 - A seção de cada slide é definida ao inserir o item: o primeiro slide recebe a **Seção sugerida**
   do item (escolhida no painel lateral da Montagem ou na Biblioteca) e os blocos seguintes herdam a
@@ -456,8 +457,8 @@ Regras:
 ### Na importação e na linha de comando
 
 - A importação do PowerPoint já classifica os slides na estrutura padrão (**Padrão**).
-- `slides importar ARQUIVO.pptx [SAIDA.json] [--estrutura padrao|alternativo|completo]`
-- `slides estrutura ARQUIVO.json [padrao|alternativo|completo] [SAIDA.json]` reclassifica um JSON
+- `catholic-lyrics importar ARQUIVO.pptx [SAIDA.json] [--estrutura padrao|alternativo|completo]`
+- `catholic-lyrics estrutura ARQUIVO.json [padrao|alternativo|completo] [SAIDA.json]` reclassifica um JSON
   existente (sem saída, grava no próprio arquivo).
 - No modo apresentador, a barra mostra `Seção: …` e o painel de controle tem botões
   **Ir para a seção**.
@@ -550,13 +551,13 @@ esse nome, é escolhido um sufixo numérico para preservar a importação anteri
 **Na linha de comando:**
 
 ```powershell
-slides importar "arquivo.pptx" [saida.json]
+catholic-lyrics importar "arquivo.pptx" [saida.json]
 ```
 
 Para importar como imagens (fidelidade visual, requer Microsoft PowerPoint no Windows):
 
 ```powershell
-slides importar "arquivo.pptx" saida.json --imagens
+catholic-lyrics importar "arquivo.pptx" saida.json --imagens
 ```
 
 As imagens são gravadas em `saida_slides/` na mesma pasta do JSON de saída.
@@ -593,7 +594,7 @@ mensagem específica (um `.pptx` válido é um ZIP).
 Exemplo real (esta missa):
 
 ```text
-> slides importar "4º DOMINGO DA PÁSCOA - 26 de ABRIL de 2026 (ANO A).ppt" exemplos\4-domingo-da-pascoa-2026.json
+> catholic-lyrics importar "4º DOMINGO DA PÁSCOA - 26 de ABRIL de 2026 (ANO A).ppt" exemplos\4-domingo-da-pascoa-2026.json
 Importado: 85 slide(s) importado(s) · 44 sem texto ignorado(s) · convertido de .ppt
 Estrutura: Padrão: Ritos Iniciais · Liturgia Eucarística · Ritos Finais
 Seções: Ritos Iniciais (19) · Liturgia Eucarística (66) · Ritos Finais (0)
@@ -621,13 +622,20 @@ src/
 │                      seleção, blackout, tela de exibição) — sem dependência de GUI
 ├── render.rs         Desenho dos slides com o Painter do egui (exibição, pré-visualizações,
 │                      ajuste automático do tamanho do texto)
-├── app.rs             SlidesApp: estado global, ações (novo/abrir/salvar/apresentações),
-│                      validação, toasts e implementação de eframe::App
-├── editor.rs         Interface do editor (barra, lista de slides, formulário, modais, ajuda)
+├── app.rs             CatholicLyricsApp: estado global, ações (novo/abrir/salvar/apresentações),
+│                      processos separados (apresentador/avisos/espera), validação, toasts
+│                      e implementação de eframe::App
+├── editor.rs         Interface do editor (barra, abas, lista de slides, modais, ajuda)
 ├── presenter.rs      Interface do modo apresentador (barra de controle, painéis, janela de
 │                      exibição em segundo monitor, grade de slides)
 ├── avisos.rs          Avisos (texto/imagem/vídeo/YouTube) e apresentação de espera com
 │                      relógio configurável, exibidos em processo separado
+├── library.rs         Biblioteca local (músicas, orações, preces) e tipos personalizados
+├── lyrics_import.rs   Busca/importação de letras por link
+├── instances.rs       Marcadores de instâncias/processos abertos (telas em paralelo)
+├── usage.rs           Registro de uso da biblioteca (relatório e CSV)
+├── sorteio.rs         Módulos Sorteio e Bingo (configuração e sorteio de números)
+├── icons.rs           Ícones de linha desenhados com o Painter do egui
 ├── import.rs         Importação do PowerPoint: leitura nativa de .pptx (ZIP + XML via zip e
 │                      roxmltree) e conversão de .ppt via PowerPoint COM ou LibreOffice
 └── storage.rs        Leitura/gravação de JSON e diálogos nativos (rfd)
@@ -689,7 +697,8 @@ A suíte tem **193 testes** cobrindo:
   são representados. Slides sem texto são ignorados e contabilizados no relatório.
 - Slides de seleção do PowerPoint (por exemplo, as três versões do *Mistério da Fé*, uma por
   slide) viram slides normais separados; para transformá-los em um slide de seleção do Catholic Lyrics,
-  altere o tipo para “Seleção de alternativas” no editor e preencha as alternativas.
+  altere o tipo para “Seleção de alternativas” na janela **Edição ao vivo** (Ctrl+E, no modo
+  apresentador) e preencha as alternativas.
 - A conversão de `.ppt` antigo depende do Microsoft PowerPoint (via PowerShell/COM, no Windows) ou
   do LibreOffice. Sem nenhum dos dois, salve o arquivo como `.pptx` antes de importar.
 - A classificação por seções é heurística (palavras-chave) e pode errar em títulos atípicos:
