@@ -119,7 +119,7 @@ gh release create v<versão> dist\Catholic-Lyrics-Setup-<versão>.exe --title "C
 - Cronômetro da apresentação.
 - Ao sair, o editor volta no slide que estava ativo.
 
-**Avisos e apresentação de espera** (aba **Avisos**, menu **Festas**)
+**Avisos e apresentação de espera** (aba **Avisos**, menu **Ferramentas**)
 - Sequência manual de avisos com **texto, imagem, vídeo local ou link do YouTube** — todos
   opcionais: nada precisa ser inserido.
 - **Apresentação de espera** (antes da celebração): várias imagens e/ou um slide personalizado
@@ -242,9 +242,9 @@ quando executado a partir de um terminal a saída é anexada ao console existent
 | **Salvar como…** (Ctrl+Shift+S) | Sempre pergunta o caminho. |
 | **Apresentar (F5)** | Valida e entra no modo apresentador. |
 | **Ajuda** | Janela com atalhos, fluxo e dicas. |
-| **Título / Tema / Salvar** | Somente na aba **Montagem** (segunda linha do topo): título da apresentação, tema visual e botão **Salvar** (grava a apresentação; Ctrl+S). |
+| **Título / Tema / Salvar** | Somente na aba **Montagens** (segunda linha do topo): título da apresentação, tema visual e botão **Salvar** (grava a apresentação; Ctrl+S). |
 
-**Abas do editor:** **Principal**, **Montagem**, **Biblioteca**, o menu **Festas** (Avisos,
+**Abas do editor:** **Principal**, **Montagens**, **Bibliotecas**, o menu **Ferramentas** (Avisos,
 Sorteio e Bingo), **Configurações** e, por último, **Sobre** (o modo apresentação é aberto pelo botão
 **Apresentar (F5)**, no topo).
 
@@ -252,7 +252,7 @@ Sorteio e Bingo), **Configurações** e, por último, **Sobre** (o modo apresent
   visão geral (slides, biblioteca, estrutura, tema) e **histórico das últimas 5 apresentações
   projetadas** (título, data/hora e nº de slides; clique reabre o arquivo — fica em
   `historico.json` ao lado do executável).
-- **Montagem** (aba própria, tela cheia): lista de slides à esquerda e pré-visualização do slide à
+- **Montagens** (aba própria, tela cheia): lista de slides à esquerda e pré-visualização do slide à
   direita (o formulário “Conteúdo do slide” não fica aqui; a edição de texto/alternativas é feita na
   janela **Edição ao vivo**, com **Ctrl+E** no modo apresentador). Na lista:
   - `Remover`, `Subir`, `Descer`.
@@ -270,7 +270,7 @@ Sorteio e Bingo), **Configurações** e, por último, **Sobre** (o modo apresent
     aparecem num grupo recolhível `▾ Título  (N slides)` com as miniaturas numeradas de cada bloco.
     Os demais slides (imagens, slides avulsos) aparecem individualmente, sob o cabeçalho da seção.
   - É também a única aba que mostra a segunda linha do topo (Arquivo, Título, Tema).
-- **Biblioteca** (aba própria, tela cheia; carrega a biblioteca consolidada e também os JSONs
+- **Bibliotecas** (aba própria, tela cheia; carrega a biblioteca consolidada e também os JSONs
   individuais de `biblioteca/musicas|oracoes|preces` ao lado da apresentação, no cwd e junto ao
   executável, sem duplicar): à esquerda, a lista de arquivos cadastrados (clique
   seleciona para editar à direita; **Excluir** apaga o item; **Novo** cria um item e **Salvar**
@@ -279,7 +279,7 @@ Sorteio e Bingo), **Configurações** e, por último, **Sobre** (o modo apresent
   (letra/oracão; blocos separados por linha em branco viram slides ao inserir; o título do item aparece só no primeiro slide, sem marcação de quantidade; slides sem título ficam com o texto centralizado verticalmente), seguidos de fonte,
   tags e seção sugerida. O botão **Inserir na projeção** insere o item na apresentação. A seção
   sugerida escolhida aqui (ou na Montagem) define a seção dos slides quando o item é inserido.
-- **Avisos** (pelo menu **Festas**): sequência manual de avisos (texto, imagem, vídeo ou link do
+- **Avisos** (pelo menu **Ferramentas**): sequência manual de avisos (texto, imagem, vídeo ou link do
   YouTube — tudo opcional) e a **apresentação de espera** (imagens e/ou slide personalizado, com
   relógio opcional/configurável). Ambos abrem a exibição em **processo separado**, deixando o
   editor livre; sem conteúdo, a exibição abre em **tela branca**.

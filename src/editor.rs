@@ -125,7 +125,7 @@ fn top_bar(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                     app.editor_tab = tab;
                 }
             }
-            ui.menu_button("Festas", |ui| {
+            ui.menu_button("Ferramentas", |ui| {
                 ui.label(RichText::new("Avisos").strong());
                 if ui.button("Montar avisos").clicked() {
                     app.editor_tab = EditorTab::Avisos;

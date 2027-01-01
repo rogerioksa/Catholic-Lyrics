@@ -84,8 +84,8 @@ impl EditorTab {
     pub fn label(self) -> &'static str {
         match self {
             EditorTab::Principal => "Principal",
-            EditorTab::Montagem => "Montagem",
-            EditorTab::Biblioteca => "Biblioteca",
+            EditorTab::Montagem => "Montagens",
+            EditorTab::Biblioteca => "Bibliotecas",
             EditorTab::Sobre => "Sobre",
             EditorTab::Avisos => "Avisos",
             EditorTab::Sorteio => "Sorteio",

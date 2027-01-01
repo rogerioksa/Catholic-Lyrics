@@ -26,6 +26,8 @@ pub enum Icon {
     X,
     Check,
     Plus,
+    Minus,
+    WindowMaximize,
 }
 
 /// Coordenadas da grade 24×24 mapeadas para um retângulo da tela.
@@ -285,6 +287,12 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, filled: 
         Icon::Plus => {
             stroke_line(painter, &grid, (12.0, 5.0), (12.0, 19.0), color);
             stroke_line(painter, &grid, (5.0, 12.0), (19.0, 12.0), color);
+        }
+        Icon::Minus => {
+            stroke_line(painter, &grid, (5.0, 12.0), (19.0, 12.0), color);
+        }
+        Icon::WindowMaximize => {
+            stroke_rect(painter, &grid, (5.0, 5.0), (19.0, 19.0), color);
         }
     }
 }

@@ -689,13 +689,192 @@ fn show_stage_error(ui: &mut egui::Ui, message: &str) {
     });
 }
 
+/// Desenha uma imagem contida em `rect` (prévia do controle), com borda sutil.
+fn draw_image_in_rect(ui: &egui::Ui, rect: Rect, path: &str) {
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 4.0, Color32::from_rgb(0x12, 0x12, 0x12));
+    match load_image_texture(ui.ctx(), path) {
+        Some(texture) => {
+            let size = texture.resolution_vec2();
+            if size.x > 0.0 && size.y > 0.0 {
+                let scale = (rect.width() / size.x).min(rect.height() / size.y);
+                let fitted = Rect::from_center_size(rect.center(), size * scale);
+                painter.image(
+                    texture.id(),
+                    fitted,
+                    Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            }
+        }
+        None => {
+            painter.text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                "Imagem não encontrada",
+                FontId::proportional(12.0),
+                Color32::from_rgb(0xF8, 0x71, 0x71),
+            );
+        }
+    }
+    painter.rect_stroke(
+        rect,
+        4.0,
+        egui::Stroke::new(1.0, Color32::from_gray(70)),
+        StrokeKind::Inside,
+    );
+}
+
+/// Prévia compacta (atual/próximo) de um aviso no controle de avisos.
+fn avisos_preview(ui: &mut egui::Ui, heading: &str, item: Option<&AvisoItem>, width: f32) {
+    ui.vertical(|ui| {
+        ui.label(egui::RichText::new(heading).strong().small());
+        let (rect, _) = ui.allocate_exact_size(vec2(width, 92.0), egui::Sense::hover());
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, 4.0, Color32::from_rgb(0x12, 0x12, 0x12));
+        painter.rect_stroke(
+            rect,
+            4.0,
+            egui::Stroke::new(1.0, Color32::from_gray(70)),
+            StrokeKind::Inside,
+        );
+        let Some(item) = item else {
+            painter.text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                if heading == "Atual" {
+                    "Sem itens (tela branca)"
+                } else {
+                    "—"
+                },
+                FontId::proportional(12.0),
+                Color32::from_rgb(0x9A, 0x9F, 0xA8),
+            );
+            return;
+        };
+        match &item.conteudo {
+            AvisoConteudo::Imagem(path) => draw_image_in_rect(ui, rect, path),
+            AvisoConteudo::Texto(text) => {
+                let inner_w = (rect.width() - 16.0).max(40.0);
+                let title = painter.layout_no_wrap(
+                    item.titulo.clone(),
+                    FontId::proportional(14.0),
+                    Color32::WHITE,
+                );
+                painter.galley(
+                    pos2(rect.left() + 8.0, rect.top() + 6.0),
+                    title,
+                    Color32::WHITE,
+                );
+                let body = painter.layout(
+                    text.clone(),
+                    FontId::proportional(12.0),
+                    Color32::from_rgb(0xC8, 0xCD, 0xD6),
+                    inner_w,
+                );
+                painter.galley(
+                    pos2(rect.left() + 8.0, rect.top() + 26.0),
+                    body,
+                    Color32::from_rgb(0xC8, 0xCD, 0xD6),
+                );
+            }
+            AvisoConteudo::VideoArquivo(path) => {
+                let lines = [
+                    ("▶ Vídeo", Color32::WHITE, 14.0),
+                    (
+                        item.titulo.as_str(),
+                        Color32::from_rgb(0xC8, 0xCD, 0xD6),
+                        12.0,
+                    ),
+                    (path.as_str(), Color32::from_rgb(0x9A, 0x9F, 0xA8), 11.0),
+                ];
+                let mut y = rect.top() + 10.0;
+                for (text, color, size) in lines {
+                    let galley =
+                        painter.layout_no_wrap(text.to_string(), FontId::proportional(size), color);
+                    painter.galley(pos2(rect.left() + 8.0, y), galley, color);
+                    y += size + 6.0;
+                }
+            }
+            AvisoConteudo::Youtube(url) => {
+                let lines = [
+                    ("YouTube", Color32::WHITE, 14.0),
+                    (
+                        item.titulo.as_str(),
+                        Color32::from_rgb(0xC8, 0xCD, 0xD6),
+                        12.0,
+                    ),
+                    (url.as_str(), Color32::from_rgb(0x9A, 0x9F, 0xA8), 11.0),
+                ];
+                let mut y = rect.top() + 10.0;
+                for (text, color, size) in lines {
+                    let galley =
+                        painter.layout_no_wrap(text.to_string(), FontId::proportional(size), color);
+                    painter.galley(pos2(rect.left() + 8.0, y), galley, color);
+                    y += size + 6.0;
+                }
+            }
+        }
+    });
+}
+
+/// Prévia compacta (atual/próximo) de um slide da apresentação de espera.
+fn clock_preview(ui: &mut egui::Ui, heading: &str, slide: Option<&ClockSlide>, width: f32) {
+    ui.vertical(|ui| {
+        ui.label(egui::RichText::new(heading).strong().small());
+        let (rect, _) = ui.allocate_exact_size(vec2(width, 92.0), egui::Sense::hover());
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, 4.0, Color32::from_rgb(0x12, 0x12, 0x12));
+        painter.rect_stroke(
+            rect,
+            4.0,
+            egui::Stroke::new(1.0, Color32::from_gray(70)),
+            StrokeKind::Inside,
+        );
+        match slide {
+            Some(ClockSlide::Image(path)) => draw_image_in_rect(ui, rect, path),
+            Some(ClockSlide::Custom { title, text }) => {
+                let inner_w = (rect.width() - 16.0).max(40.0);
+                let accent = Color32::from_rgb(0xF5, 0x9E, 0x0B);
+                let mut y = rect.top() + 8.0;
+                if !title.trim().is_empty() {
+                    let galley =
+                        painter.layout(title.clone(), FontId::proportional(14.0), accent, inner_w);
+                    let h = galley.size().y;
+                    painter.galley(pos2(rect.left() + 8.0, y), galley, accent);
+                    y += h + 4.0;
+                }
+                if !text.trim().is_empty() {
+                    let color = Color32::from_rgb(0xE8, 0xEA, 0xEF);
+                    let galley =
+                        painter.layout(text.clone(), FontId::proportional(12.0), color, inner_w);
+                    painter.galley(pos2(rect.left() + 8.0, y), galley, color);
+                }
+            }
+            None => {
+                painter.text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    if heading == "Atual" {
+                        "Sem conteúdo (tela branca)"
+                    } else {
+                        "—"
+                    },
+                    FontId::proportional(12.0),
+                    Color32::from_rgb(0x9A, 0x9F, 0xA8),
+                );
+            }
+        }
+    });
+}
+
 fn show_controls(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) -> bool {
     let id = egui::ViewportId::from_hash_of("slides-avisos-control");
     let builder = egui::ViewportBuilder::default()
         .with_title("Catholic Lyrics · Controle de avisos")
-        .with_inner_size([500.0, 260.0])
-        .with_min_inner_size([360.0, 200.0])
-        .with_resizable(false)
+        .with_resizable(true)
+        .with_inner_size([560.0, 420.0])
+        .with_min_inner_size([420.0, 320.0])
         .with_monitor(0);
     let mut exit = false;
     ctx.show_viewport_immediate(id, builder, |ui, _class| {
@@ -704,6 +883,43 @@ fn show_controls(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) -
             return;
         }
         egui::CentralPanel::default().show(ui, |ui| {
+            // Barra da janela do controle: minimizar, maximizar/restaurar e fechar.
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new("Catholic Lyrics · Controle").strong());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if crate::icons::icon_button(ui, crate::icons::Icon::X, false, "Fechar")
+                        .clicked()
+                    {
+                        exit = true;
+                    }
+                    let is_maximized = ui
+                        .input(|input| input.viewport().maximized)
+                        .unwrap_or(false);
+                    if crate::icons::icon_button(
+                        ui,
+                        crate::icons::Icon::WindowMaximize,
+                        false,
+                        if is_maximized {
+                            "Restaurar"
+                        } else {
+                            "Maximizar"
+                        },
+                    )
+                    .clicked()
+                    {
+                        ctx.send_viewport_cmd_to(
+                            id,
+                            egui::ViewportCommand::Maximized(!is_maximized),
+                        );
+                    }
+                    if crate::icons::icon_button(ui, crate::icons::Icon::Minus, false, "Minimizar")
+                        .clicked()
+                    {
+                        ctx.send_viewport_cmd_to(id, egui::ViewportCommand::Minimized(true));
+                    }
+                });
+            });
+            ui.separator();
             ui.add_space(8.0);
             match app.mode {
                 crate::app::Mode::Avisos => {
@@ -717,6 +933,14 @@ fn show_controls(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) -
                         .unwrap_or("Avisos");
                     ui.heading(format!("Aviso {} de {total}", current + 1));
                     ui.label(title);
+                    ui.add_space(6.0);
+                    let preview_w = (ui.available_width() / 2.0 - 4.0).max(150.0);
+                    let current_item = app.avisos.items.get(current);
+                    let next_item = app.avisos.items.get(current + 1);
+                    ui.horizontal(|ui| {
+                        avisos_preview(ui, "Atual", current_item, preview_w);
+                        avisos_preview(ui, "Próximo", next_item, preview_w);
+                    });
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
                         let can_prev = current > 0;
@@ -779,6 +1003,15 @@ fn show_controls(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) -
                             crate::presenter::local_clock_hms()
                         ));
                     }
+                    ui.add_space(6.0);
+                    let preview_w = (ui.available_width() / 2.0 - 4.0).max(150.0);
+                    let current_slide = slides.get(index);
+                    let next_slide = slides.get(index + 1);
+                    ui.horizontal(|ui| {
+                        clock_preview(ui, "Atual", current_slide, preview_w);
+                        clock_preview(ui, "Próximo", next_slide, preview_w);
+                    });
+                    ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         if ui
                             .add_enabled(index > 0, egui::Button::new("Anterior"))
