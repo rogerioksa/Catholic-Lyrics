@@ -131,6 +131,7 @@ gh release create v<versão> dist\Catholic-Lyrics-Setup-<versão>.exe --title "C
   (aba **Configurações → Atualizações**) — o aplicativo fecha, atualiza e reabre sozinho.
 - Apresentações em JSON legível (`schema: 1`), com valores padrão para campos omitidos.
 - Na primeira execução, cria `biblioteca/` (músicas, orações, preces, avisos e módulos) e `missas/`, além de `historico.json`; arquivos existentes nunca são substituídos.
+- **Backup e restauração** (aba **Configurações → Backup**): cria um `.zip` com os dados do aplicativo (biblioteca, missas, histórico, avisos, configurações e a apresentação atual, quando fora da pasta de dados); binários e artefatos de compilação são ignorados. O botão **Restaurar backup (.zip)** permite escolher um backup, mostra quantos arquivos serão restaurados e pede confirmação antes de sobrescrever os dados atuais; ao concluir, recarrega biblioteca, apresentação, avisos e configurações.
 - Ao excluir um item da **Bibliotecas**, remove também seu JSON individual e as imagens copiadas (preservando arquivos compartilhados com outros itens). Na abertura, uma rotina de limpeza remove imagens órfãs da pasta `imagens/` e JSONs individuais duplicados ou sem item correspondente.
 - **Importação do PowerPoint**: `.pptx` lido nativamente (texto de cada slide, tabelas e notas); `.ppt` (formato antigo) convertido automaticamente via Microsoft PowerPoint (Windows) ou LibreOffice. Slides sem texto (só imagens/objetos) são ignorados e relatados. Os slides importados já são classificados nas seções da estrutura escolhida.
 

@@ -255,6 +255,8 @@ pub struct CatholicLyricsApp {
     pub pending_action: Option<PendingAction>,
     /// Ação de palco aguardando confirmação para trocar uma exibição ativa.
     pub pending_stage_action: Option<StageAction>,
+    /// Backup ZIP selecionado, aguardando confirmação para restauração.
+    pub pending_backup_restore: Option<PathBuf>,
     /// Estrutura de se??es selecionada na interface (aplicada ao clicar em ?Aplicar?).
     pub structure: StructurePreset,
     /// Biblioteca local (m?sicas, ora??es, preces).
@@ -513,6 +515,7 @@ impl CatholicLyricsApp {
             toast: None,
             pending_action: None,
             pending_stage_action: None,
+            pending_backup_restore: None,
             structure,
             library: Library::new_empty(),
             library_path: None,
@@ -1329,11 +1332,12 @@ impl CatholicLyricsApp {
         let mut roots: Vec<(String, PathBuf)> = Vec::new();
         let data_dir = crate::library::default_app_data_dir();
         if data_dir.exists() {
-            roots.push(("CatholicLyrics".to_string(), data_dir));
+            roots.push(("CatholicLyrics".to_string(), data_dir.clone()));
         }
 
         if let Some(path) = &self.file_path
             && path.exists()
+            && !path.starts_with(&data_dir)
         {
             roots.push(("apresentacao-atual".to_string(), path.clone()));
         }
@@ -1350,6 +1354,96 @@ impl CatholicLyricsApp {
             ),
             Err(err) => self.toast(err, true),
         }
+    }
+
+    /// Escolhe um backup ZIP e abre a confirmação de restauração.
+    pub fn request_backup_restore(&mut self) {
+        let Some(path) = storage::open_backup_dialog() else {
+            return;
+        };
+        match storage::inspect_backup_zip(&path) {
+            Ok(summary) if summary.data_files == 0 => {
+                self.toast(
+                    "O backup não contém arquivos de dados para restaurar.",
+                    true,
+                );
+            }
+            Ok(_) => self.pending_backup_restore = Some(path),
+            Err(err) => self.toast(err, true),
+        }
+    }
+
+    /// Confirma ou cancela a restauração pendente.
+    pub fn resolve_backup_restore(&mut self, confirm: bool) {
+        let Some(path) = self.pending_backup_restore.take() else {
+            return;
+        };
+        if confirm {
+            self.perform_backup_restore(&path);
+        }
+    }
+
+    /// Restaura os dados do backup e recarrega o estado em memória.
+    fn perform_backup_restore(&mut self, path: &Path) {
+        let target = crate::library::default_app_data_dir();
+        let report = match storage::restore_backup_zip(path, &target) {
+            Ok(report) => report,
+            Err(err) => {
+                self.toast(err, true);
+                return;
+            }
+        };
+
+        // Recarrega biblioteca, histórico, avisos, módulos e tipos do disco.
+        self.try_autoload_library();
+        self.load_history();
+        self.load_usage();
+        match crate::avisos::AvisosDeck::load(&self.avisos_path) {
+            Ok(deck) => self.avisos = deck,
+            Err(err) => self.toast(err, true),
+        }
+        match crate::sorteio::ModulosConfig::load(&self.modulos_path) {
+            Ok(config) => self.modulos = config,
+            Err(err) => self.toast(err, true),
+        }
+        match crate::library::LibraryKindsConfig::load(&self.library_kinds_path) {
+            Ok(config) => {
+                self.library_kinds = config.kinds;
+                if !self.library_kinds.contains(&self.library_kind)
+                    && let Some(first) = self.library_kinds.first()
+                {
+                    self.library_kind = first.clone();
+                }
+            }
+            Err(err) => self.toast(err, true),
+        }
+
+        // Se o backup trouxe a apresentação ativa, recarrega-a no editor.
+        if let Some(presentation_path) = report.presentation_file
+            && (self.file_path.is_none()
+                || self.file_path.as_deref() == Some(presentation_path.as_path()))
+        {
+            match storage::load_presentation(&presentation_path) {
+                Ok(presentation) => {
+                    self.presentation = presentation;
+                    self.file_path = Some(presentation_path);
+                    self.dirty = false;
+                    self.selected_slide = 0;
+                    self.selected_slides.clear();
+                    self.selection_anchor = 0;
+                }
+                Err(err) => self.toast(err, true),
+            }
+        }
+
+        self.toast(
+            format!(
+                "Backup restaurado: {} arquivo(s) em {}.",
+                report.files_restored,
+                target.display()
+            ),
+            false,
+        );
     }
 
     pub fn save_selected_slides_as_library_item(
@@ -3267,6 +3361,7 @@ pub(crate) mod tests {
             toast: None,
             pending_action: None,
             pending_stage_action: None,
+            pending_backup_restore: None,
             structure: StructurePreset::Padrao,
             library: Library::new_empty(),
             library_path: None,

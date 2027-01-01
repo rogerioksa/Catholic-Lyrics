@@ -58,6 +58,7 @@ pub fn show_editor(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
 
     pending_action_modal(app, ui.ctx());
     pending_stage_action_modal(app, ui.ctx());
+    pending_backup_restore_modal(app, ui.ctx());
     confirm_modal(app, ui.ctx());
     help_window(app, ui.ctx());
 }
@@ -66,6 +67,7 @@ fn handle_shortcuts(app: &mut CatholicLyricsApp, ctx: &egui::Context) {
     // Evita disparar atalhos globais enquanto ha modais de confirmacao pendentes.
     if app.pending_action.is_some()
         || app.pending_stage_action.is_some()
+        || app.pending_backup_restore.is_some()
         || app.pending_issues.is_some()
         || app.show_help
     {
@@ -1981,13 +1983,25 @@ fn tab_configuracoes(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                         ));
                     }
                     ui.add_space(8.0);
-                    if ui
-                        .button("Criar backup (.zip)")
-                        .on_hover_text("Gera um arquivo ZIP com os dados do projeto")
-                        .clicked()
-                    {
-                        app.backup_project_files();
-                    }
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .button("Criar backup (.zip)")
+                            .on_hover_text("Gera um arquivo ZIP com os dados do projeto")
+                            .clicked()
+                        {
+                            app.backup_project_files();
+                        }
+                        if ui
+                            .button("Restaurar backup (.zip)")
+                            .on_hover_text("Restaura biblioteca, missas, histórico e configurações de um backup")
+                            .clicked()
+                        {
+                            app.request_backup_restore();
+                        }
+                    });
+                    ui.weak(
+                        "Ao restaurar, os arquivos de dados atuais na pasta acima serão sobrescritos.",
+                    );
                 });
                 ui.add_space(18.0);
             });
@@ -3650,6 +3664,50 @@ pub fn pending_stage_action_modal(app: &mut CatholicLyricsApp, ctx: &egui::Conte
         app.resolve_stage_action(true);
     } else if cancel {
         app.resolve_stage_action(false);
+    }
+}
+
+/// Modal de confirmação antes de sobrescrever os dados com um backup ZIP.
+pub fn pending_backup_restore_modal(app: &mut CatholicLyricsApp, ctx: &egui::Context) {
+    let Some(path) = app.pending_backup_restore.clone() else {
+        return;
+    };
+    let summary = crate::storage::inspect_backup_zip(&path).ok();
+    let mut confirm = false;
+    let mut cancel = false;
+
+    egui::Window::new("Restaurar backup?")
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+        .show(ctx, |ui| {
+            ui.label(format!("Backup: {}", path.display()));
+            if let Some(summary) = &summary {
+                ui.label(format!(
+                    "{} arquivo(s) de dados serão restaurados.",
+                    summary.data_files
+                ));
+            }
+            ui.add_space(4.0);
+            ui.colored_label(
+                WARNING_COLOR,
+                "Os dados atuais serão sobrescritos. Esta ação não pode ser desfeita.",
+            );
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui.button(RichText::new("Restaurar").strong()).clicked() {
+                    confirm = true;
+                }
+                if ui.button("Cancelar").clicked() {
+                    cancel = true;
+                }
+            });
+        });
+
+    if confirm {
+        app.resolve_backup_restore(true);
+    } else if cancel {
+        app.resolve_backup_restore(false);
     }
 }
 

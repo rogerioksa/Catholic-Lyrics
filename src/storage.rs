@@ -90,6 +90,198 @@ pub fn save_backup_dialog(default_name: &str) -> Option<PathBuf> {
         .save_file()
 }
 
+/// Escolhe um backup ZIP para restaurar.
+pub fn open_backup_dialog() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .add_filter("Backup (ZIP)", &["zip"])
+        .set_title("Restaurar backup")
+        .pick_file()
+}
+
+/// `true` quando o arquivo faz parte dos dados do usuário (e não de binários
+/// ou artefatos de compilação que possam estar ao lado do executável).
+pub fn is_backup_data_file(name: &str) -> bool {
+    let normalized = name.replace('\\', "/");
+    if normalized
+        .split('/')
+        .any(|part| part.starts_with('.') || part == "..")
+    {
+        return false;
+    }
+    let ext = Path::new(&normalized)
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    matches!(
+        ext.as_str(),
+        "json" | "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "txt" | "md" | "pptx" | "ppt"
+    )
+}
+
+/// Resumo de um backup ZIP, usado na confirmação antes de restaurar.
+#[derive(Clone, Debug, Default)]
+pub struct BackupSummary {
+    pub data_files: usize,
+    pub skipped_files: usize,
+    pub has_presentation: bool,
+}
+
+/// Inspeciona um backup ZIP sem gravar nada, validando os caminhos.
+pub fn inspect_backup_zip(path: &Path) -> Result<BackupSummary, String> {
+    let file = std::fs::File::open(path)
+        .map_err(|err| format!("Não foi possível abrir \"{}\": {err}", path.display()))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|err| {
+        format!(
+            "Arquivo \"{}\" não é um backup ZIP válido: {err}",
+            path.display()
+        )
+    })?;
+    let mut summary = BackupSummary::default();
+    for index in 0..archive.len() {
+        let entry = archive
+            .by_index(index)
+            .map_err(|err| format!("Não foi possível ler o backup: {err}"))?;
+        if entry.is_dir() {
+            continue;
+        }
+        let entry_name = entry
+            .name()
+            .map_err(|err| format!("Não foi possível ler o backup: {err}"))?;
+        let name = normalize_backup_entry(&entry_name);
+        let Some(relative) = backup_relative_path(&name) else {
+            continue;
+        };
+        if !is_backup_data_file(&relative) {
+            summary.skipped_files += 1;
+            continue;
+        }
+        summary.data_files += 1;
+        if name.starts_with("apresentacao-atual/") {
+            summary.has_presentation = true;
+        }
+    }
+    Ok(summary)
+}
+
+/// Resultado da restauração de um backup.
+#[derive(Clone, Debug, Default)]
+pub struct RestoreReport {
+    pub files_restored: usize,
+    pub presentation_file: Option<PathBuf>,
+}
+
+/// Normaliza o nome de uma entrada de ZIP (barras e prefixo `./`).
+fn normalize_backup_entry(name: &str) -> String {
+    name.replace('\\', "/").trim_start_matches("./").to_string()
+}
+
+/// Devolve o caminho relativo dentro da pasta de dados, ou `None` se a entrada
+/// for insegura (absoluta, traversão) ou estiver fora dos prefixos conhecidos.
+fn backup_relative_path(name: &str) -> Option<String> {
+    if name.starts_with('/') || name.contains(':') {
+        return None;
+    }
+    let stripped = if let Some(rest) = name.strip_prefix("CatholicLyrics/") {
+        rest
+    } else if let Some(rest) = name.strip_prefix("apresentacao-atual/") {
+        rest
+    } else if name.contains('/') {
+        return None;
+    } else {
+        name
+    };
+    if stripped.is_empty()
+        || stripped
+            .split('/')
+            .any(|part| part == ".." || part.is_empty())
+    {
+        return None;
+    }
+    Some(stripped.to_string())
+}
+
+/// Restaura os arquivos de dados de um backup ZIP para `target_dir`.
+/// Ignora binários/artefatos e caminhos inseguros; sobrescreve arquivos de dados existentes.
+pub fn restore_backup_zip(path: &Path, target_dir: &Path) -> Result<RestoreReport, String> {
+    std::fs::create_dir_all(target_dir)
+        .map_err(|err| format!("Não foi possível criar \"{}\": {err}", target_dir.display()))?;
+    let target_canon = strip_verbatim_prefix(std::fs::canonicalize(target_dir).map_err(|err| {
+        format!(
+            "Não foi possível acessar \"{}\": {err}",
+            target_dir.display()
+        )
+    })?);
+
+    let file = std::fs::File::open(path)
+        .map_err(|err| format!("Não foi possível abrir \"{}\": {err}", path.display()))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|err| {
+        format!(
+            "Arquivo \"{}\" não é um backup ZIP válido: {err}",
+            path.display()
+        )
+    })?;
+
+    let mut report = RestoreReport::default();
+    for index in 0..archive.len() {
+        let mut entry = archive
+            .by_index(index)
+            .map_err(|err| format!("Não foi possível ler o backup: {err}"))?;
+        if entry.is_dir() {
+            continue;
+        }
+        let entry_name = entry
+            .name()
+            .map_err(|err| format!("Não foi possível ler o backup: {err}"))?;
+        let name = normalize_backup_entry(&entry_name);
+        let Some(relative) = backup_relative_path(&name) else {
+            continue;
+        };
+        if !is_backup_data_file(&relative) {
+            continue;
+        }
+        let is_presentation = name.starts_with("apresentacao-atual/");
+        let dest = safe_join(&target_canon, &relative)?;
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|err| format!("Não foi possível criar \"{}\": {err}", parent.display()))?;
+        }
+        let mut out = std::fs::File::create(&dest)
+            .map_err(|err| format!("Não foi possível restaurar \"{}\": {err}", dest.display()))?;
+        std::io::copy(&mut entry, &mut out)
+            .map_err(|err| format!("Não foi possível restaurar \"{}\": {err}", dest.display()))?;
+        report.files_restored += 1;
+        if is_presentation && relative.ends_with(".json") {
+            report.presentation_file = Some(dest);
+        }
+    }
+    Ok(report)
+}
+
+/// Remove o prefixo `\\?\` do caminho canônico no Windows.
+fn strip_verbatim_prefix(path: PathBuf) -> PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{rest}"))
+    } else if let Some(rest) = text.strip_prefix(r"\\?\") {
+        PathBuf::from(rest)
+    } else {
+        path
+    }
+}
+
+/// Junta um caminho relativo a `base`, garantindo que o resultado continue dentro de `base`.
+fn safe_join(base: &Path, relative: &str) -> Result<PathBuf, String> {
+    let mut dest = base.to_path_buf();
+    for part in relative.split('/') {
+        if part.is_empty() || part == "." || part == ".." || part.contains(':') {
+            return Err(format!("Caminho inválido no backup: \"{relative}\""));
+        }
+        dest.push(part);
+    }
+    Ok(dest)
+}
+
 /// Escolhe m?ltiplos arquivos do PowerPoint para importa??o em lote.
 /// Converte um texto qualquer em um nome de arquivo seguro.
 pub fn slugify(text: &str) -> String {
@@ -172,7 +364,9 @@ pub fn write_backup_zip(path: &Path, roots: &[(String, PathBuf)]) -> Result<usiz
             } else {
                 format!("{prefix}/{rel}")
             };
-            add_file(zip, options, src, &name, count)?;
+            if is_backup_data_file(&name) {
+                add_file(zip, options, src, &name, count)?;
+            }
         }
         Ok(())
     }
@@ -190,7 +384,9 @@ pub fn write_backup_zip(path: &Path, roots: &[(String, PathBuf)]) -> Result<usiz
             } else {
                 format!("{prefix}/{file_name}")
             };
-            add_file(&mut zip, options, root, &name, &mut count)?;
+            if is_backup_data_file(&name) {
+                add_file(&mut zip, options, root, &name, &mut count)?;
+            }
         }
     }
 
@@ -244,6 +440,85 @@ mod tests {
         let path = temp_file("missing-does-not-exist");
         let err = load_presentation(&path).unwrap_err();
         assert!(err.contains("Não foi possível abrir"), "{err}");
+    }
+
+    #[test]
+    fn backup_and_restore_roundtrip_skips_binaries_and_restores_data() {
+        let base = std::env::temp_dir().join(format!(
+            "slides-backup-rt-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let src = base.join("origem");
+        let target = base.join("restaurado");
+        std::fs::create_dir_all(src.join("biblioteca")).unwrap();
+        std::fs::write(src.join("biblioteca").join("avisos.json"), b"{}").unwrap();
+        std::fs::write(src.join("historico.json"), b"[]").unwrap();
+        std::fs::write(src.join("catholic-lyrics.exe"), b"binario").unwrap();
+        let presentation = base.join("apresentacao-fora").join("missa.json");
+        save_presentation(&presentation, &Presentation::demo()).unwrap();
+
+        let zip_path = base.join("backup.zip");
+        let roots = vec![
+            ("CatholicLyrics".to_string(), src.clone()),
+            ("apresentacao-atual".to_string(), presentation.clone()),
+        ];
+        let written = write_backup_zip(&zip_path, &roots).unwrap();
+        assert_eq!(written, 3, "binário deve ser ignorado no backup");
+
+        let summary = inspect_backup_zip(&zip_path).unwrap();
+        assert_eq!(summary.data_files, 3);
+        assert!(summary.has_presentation);
+        assert_eq!(summary.skipped_files, 0);
+
+        let report = restore_backup_zip(&zip_path, &target).unwrap();
+        assert_eq!(report.files_restored, 3);
+        assert!(target.join("biblioteca").join("avisos.json").exists());
+        assert!(target.join("historico.json").exists());
+        assert!(!target.join("catholic-lyrics.exe").exists());
+        assert_eq!(report.presentation_file, Some(target.join("missa.json")));
+        assert_eq!(
+            load_presentation(report.presentation_file.as_ref().unwrap()).unwrap(),
+            Presentation::demo()
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn restore_rejects_traversal_paths() {
+        use zip::write::SimpleFileOptions;
+        let base = std::env::temp_dir().join(format!(
+            "slides-backup-unsafe-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&base).unwrap();
+        let zip_path = base.join("unsafe.zip");
+        let file = std::fs::File::create(&zip_path).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        zip.start_file("CatholicLyrics/../fora.json", SimpleFileOptions::default())
+            .unwrap();
+        std::io::copy(&mut b"{}".as_slice(), &mut zip).unwrap();
+        zip.start_file(
+            "CatholicLyrics/biblioteca/ok.json",
+            SimpleFileOptions::default(),
+        )
+        .unwrap();
+        std::io::copy(&mut b"{}".as_slice(), &mut zip).unwrap();
+        zip.finish().unwrap();
+
+        let target = base.join("restaurado");
+        let report = restore_backup_zip(&zip_path, &target).unwrap();
+        assert_eq!(report.files_restored, 1);
+        assert!(target.join("biblioteca").join("ok.json").exists());
+        assert!(!base.join("fora.json").exists());
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
