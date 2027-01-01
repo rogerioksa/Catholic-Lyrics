@@ -114,22 +114,16 @@ gh release create v<versão> dist\Catholic-Lyrics-Setup-<versão>.exe --title "C
 - Navegação por botões, teclado e **grade de slides** (ir direto a qualquer slide).
 - **Tela preta** (blackout) sem perder a posição, com o botão mostrando o estado ativo.
 - Seção do slide atual exibida na barra e atalhos “Ir para a seção” no painel de controle.
-- **Edição ao vivo**: alterações não aparecem ao público até você clicar em **“Atualizar slide ativo”** (ou trocar de slide); enquanto houver alteração fora do ar, a barra do controle mostra o aviso **“Alterações pendentes”**.
+- **Edição ao vivo**: alterações não aparecem ao público até você clicar em **“Atualizar no ar”** (ou trocar de slide); enquanto houver alteração fora do ar, a barra do controle mostra o aviso **“Alterações pendentes”** e o botão **“Atualizar no ar”**.
 - **Slides de seleção**: o operador clica na alternativa anunciada e o público passa a ver somente ela; é possível corrigir a escolha ou voltar a mostrar todas.
 - Cronômetro da apresentação.
 - Ao sair, o editor volta no slide que estava ativo.
 
 **Avisos e apresentação de espera** (aba **Avisos**, menu **Ferramentas**)
-- Sequência manual de avisos com **texto ou imagem** — todos
-  opcionais: nada precisa ser inserido.
-- **Apresentação de espera** (antes da celebração): várias imagens e/ou um slide personalizado
-  (título + texto) em sequência, com troca automática configurável (segundos).
-- **Relógio opcional e configurável**: ligar/desligar, posição na tela (quatro cantos ou centro),
-  tamanho da fonte (px) e cor do texto.
-- Avisos e espera exibem o palco em **janela separada** (mesmo padrão do Bingo): o controle fica
-  num **console na própria janela principal** (aba Avisos, com prévia do item atual e do próximo
-  e botões Anterior/Próximo/Encerrar), e dá para manipular arquivos durante o aguardo. Sem
-  nenhum conteúdo inserido, a exibição abre em **tela branca**.
+- A aba organiza o preparo em três blocos: **Conteúdo da espera** (imagens e/ou slide personalizado, avanço automático e botão de exibir), **Relógio (opcional)** (mostrar/ocultar, posição, tamanho e cor) e **Sequência de avisos** (itens de texto ou imagem).
+- Sequência manual de avisos com **texto ou imagem** — todos opcionais; sem conteúdo, a exibição abre em **tela branca**.
+- Avisos e espera exibem o palco em **janela separada** (mesmo padrão do Bingo): o controle fica num **console na própria janela principal** (aba Avisos, com prévia Atual/Próximo e botões Anterior/Próximo/Encerrar), e dá para manipular arquivos durante o aguardo.
+- Ao iniciar Avisos, Espera, Sorteio ou Bingo pelo menu **Ferramentas** com outra exibição ativa, o app pede confirmação antes de trocar.
 
 **Arquivos**
 - **Atualização automática via GitHub Releases**: ao abrir, o app verifica se há versão mais
@@ -137,6 +131,7 @@ gh release create v<versão> dist\Catholic-Lyrics-Setup-<versão>.exe --title "C
   (aba **Configurações → Atualizações**) — o aplicativo fecha, atualiza e reabre sozinho.
 - Apresentações em JSON legível (`schema: 1`), com valores padrão para campos omitidos.
 - Na primeira execução, cria `biblioteca/` (músicas, orações, preces, avisos e módulos) e `missas/`, além de `historico.json`; arquivos existentes nunca são substituídos.
+- Ao excluir um item da **Bibliotecas**, remove também seu JSON individual e as imagens copiadas (preservando arquivos compartilhados com outros itens). Na abertura, uma rotina de limpeza remove imagens órfãs da pasta `imagens/` e JSONs individuais duplicados ou sem item correspondente.
 - **Importação do PowerPoint**: `.pptx` lido nativamente (texto de cada slide, tabelas e notas); `.ppt` (formato antigo) convertido automaticamente via Microsoft PowerPoint (Windows) ou LibreOffice. Slides sem texto (só imagens/objetos) são ignorados e relatados. Os slides importados já são classificados nas seções da estrutura escolhida.
 
 ---

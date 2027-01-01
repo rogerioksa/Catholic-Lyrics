@@ -57,13 +57,18 @@ pub fn show_editor(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     }
 
     pending_action_modal(app, ui.ctx());
+    pending_stage_action_modal(app, ui.ctx());
     confirm_modal(app, ui.ctx());
     help_window(app, ui.ctx());
 }
 
 fn handle_shortcuts(app: &mut CatholicLyricsApp, ctx: &egui::Context) {
     // Evita disparar atalhos globais enquanto ha modais de confirmacao pendentes.
-    if app.pending_action.is_some() || app.pending_issues.is_some() || app.show_help {
+    if app.pending_action.is_some()
+        || app.pending_stage_action.is_some()
+        || app.pending_issues.is_some()
+        || app.show_help
+    {
         return;
     }
     let (new, save, save_as, open, present) = ctx.input_mut(|input| {
@@ -137,7 +142,7 @@ fn top_bar(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                     .on_hover_text("Inicia a sequência manual no projetor")
                     .clicked()
                 {
-                    app.start_avisos();
+                    app.request_stage_action(crate::app::StageAction::Avisos);
                     ui.close();
                 }
                 if ui
@@ -145,7 +150,7 @@ fn top_bar(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                     .on_hover_text("Exibe a imagem configurada com o relógio local")
                     .clicked()
                 {
-                    app.start_image_clock();
+                    app.request_stage_action(crate::app::StageAction::Espera);
                     ui.close();
                 }
 
@@ -156,7 +161,7 @@ fn top_bar(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                     ui.close();
                 }
                 if ui.button("Iniciar Sorteio").clicked() {
-                    app.start_sorteio();
+                    app.request_stage_action(crate::app::StageAction::Sorteio);
                     ui.close();
                 }
                 ui.separator();
@@ -164,12 +169,12 @@ fn top_bar(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                     app.editor_tab = EditorTab::Bingo;
                     ui.close();
                 }
-                if ui.button("Bingo · chamadas automáticas").clicked() {
-                    app.start_bingo(true);
+                if ui.button("Bingo — chamadas automáticas").clicked() {
+                    app.request_stage_action(crate::app::StageAction::BingoAuto);
                     ui.close();
                 }
-                if ui.button("Bingo · chamadas manuais").clicked() {
-                    app.start_bingo(false);
+                if ui.button("Bingo — chamadas manuais").clicked() {
+                    app.request_stage_action(crate::app::StageAction::BingoManual);
                     ui.close();
                 }
             });
@@ -1003,7 +1008,7 @@ fn tab_avisos(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                 ui.visuals().strong_text_color(),
             );
             if ui.button("Apresentar").clicked() {
-                app.start_avisos();
+                app.request_stage_action(crate::app::StageAction::Avisos);
             }
         });
         ui.add_space(8.0);
@@ -1117,39 +1122,10 @@ fn tab_avisos(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
             });
             ui.add_space(8.0);
         }
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("+ Texto").clicked() {
-                app.avisos.items.push(crate::avisos::AvisoItem::text(
-                    format!("Aviso {}", app.avisos.items.len() + 1),
-                    "Digite o texto do aviso",
-                ));
-                app.avisos_selected = Some(app.avisos.items.len() - 1);
-                changed = true;
-            }
-            if ui.button("+ Imagem").clicked()
-                && let Some(path) = rfd::FileDialog::new()
-                    .add_filter("Imagens", &["png", "jpg", "jpeg"])
-                    .pick_file()
-            {
-                let title = path
-                    .file_stem()
-                    .and_then(|value| value.to_str())
-                    .unwrap_or("Imagem")
-                    .to_string();
-                app.avisos
-                    .items
-                    .push(crate::avisos::AvisoItem::image(title, path.display().to_string()));
-                app.avisos_selected = Some(app.avisos.items.len() - 1);
-                changed = true;
-            }
-
-        });
-
-        ui.add_space(8.0);
         ui.group(|ui| {
-            ui.label(RichText::new("Apresentação de espera (Imagem + Relógio)").strong());
+            ui.label(RichText::new("Conteúdo da espera").strong());
             ui.weak(
-                "Antes da celebração: exibe várias imagens e/ou um slide personalizado em sequência; o relógio é opcional e configurável (posição, fonte e cor). Sem conteúdo, abre em tela branca.",
+                "Antes da celebração: exibe imagens e/ou um slide personalizado em sequência. Sem conteúdo, a espera abre em tela branca.",
             );
             ui.add_space(4.0);
 
@@ -1226,6 +1202,37 @@ fn tab_avisos(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                     .changed();
                 ui.label("segundos");
             });
+
+            let slide_count = app.avisos.clock_slides().len();
+            ui.add_space(4.0);
+            if ui
+                .button(RichText::new("Exibir apresentação de espera").strong())
+                .on_hover_text(if slide_count == 0 {
+                    "Sem conteúdo: abre a apresentação de espera em tela branca"
+                } else {
+                    "Abre a apresentação de espera no monitor de projeção"
+                })
+                .clicked()
+            {
+                app.request_stage_action(crate::app::StageAction::Espera);
+            }
+            ui.weak(format!(
+                "{} slide(s) na sequência ({} imagem(ns) + slide personalizado){}.",
+                slide_count,
+                app.avisos.clock_images.len(),
+                if slide_count == 0 {
+                    " — sem conteúdo, abre em tela branca"
+                } else {
+                    ""
+                }
+            ));
+        });
+
+        ui.add_space(8.0);
+        ui.group(|ui| {
+            ui.label(RichText::new("Relógio (opcional)").strong());
+            ui.weak("Mostra o horário local sobre a apresentação de espera.");
+            ui.add_space(4.0);
             changed |= ui
                 .checkbox(&mut app.avisos.clock_enabled, "Exibir relógio")
                 .changed();
@@ -1261,37 +1268,46 @@ fn tab_avisos(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                         .changed();
                 });
             }
-            let slide_count = app.avisos.clock_slides().len();
-            ui.add_space(4.0);
-            if ui
-                .button(RichText::new("Exibir apresentação de espera").strong())
-                .on_hover_text(if slide_count == 0 {
-                    "Sem conteúdo: abre a apresentação de espera em tela branca"
-                } else {
-                    "Abre a apresentação de espera no monitor de projeção"
-                })
-                .clicked()
-            {
-                app.start_image_clock();
-            }
-            ui.weak(format!(
-                "{} slide(s) na sequência ({} imagem(ns) + slide personalizado){}.",
-                slide_count,
-                app.avisos.clock_images.len(),
-                if slide_count == 0 {
-                    " — sem conteúdo, abre em tela branca"
-                } else {
-                    ""
-                }
-            ));
         });
-        ui.add_space(8.0);
 
-        if app.avisos.items.is_empty() {
-            ui.centered_and_justified(|ui| {
-                ui.weak("Opcional: adicione textos ou imagens — ou apresente sem itens (tela branca). Os caminhos dos arquivos são mantidos como selecionados.");
+        ui.add_space(8.0);
+        ui.group(|ui| {
+            ui.label(RichText::new("Sequência de avisos").strong());
+            ui.weak("Monte a lista exibida no modo Avisos. Os caminhos dos arquivos são mantidos como selecionados.");
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("+ Texto").clicked() {
+                    app.avisos.items.push(crate::avisos::AvisoItem::text(
+                        format!("Aviso {}", app.avisos.items.len() + 1),
+                        "Digite o texto do aviso",
+                    ));
+                    app.avisos_selected = Some(app.avisos.items.len() - 1);
+                    changed = true;
+                }
+                if ui.button("+ Imagem").clicked()
+                    && let Some(path) = rfd::FileDialog::new()
+                        .add_filter("Imagens", &["png", "jpg", "jpeg"])
+                        .pick_file()
+                {
+                    let title = path
+                        .file_stem()
+                        .and_then(|value| value.to_str())
+                        .unwrap_or("Imagem")
+                        .to_string();
+                    app.avisos
+                        .items
+                        .push(crate::avisos::AvisoItem::image(title, path.display().to_string()));
+                    app.avisos_selected = Some(app.avisos.items.len() - 1);
+                    changed = true;
+                }
             });
-        } else {
+
+            ui.add_space(8.0);
+            if app.avisos.items.is_empty() {
+                ui.centered_and_justified(|ui| {
+                    ui.weak("Opcional: adicione textos ou imagens — ou apresente sem itens (tela branca).");
+                });
+            } else {
             let selected = app
                 .avisos_selected
                 .unwrap_or(0)
@@ -1388,7 +1404,7 @@ fn tab_avisos(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                 }
             });
         }
-
+        });
         ui.add_space(8.0);
         ui.weak(format!("Arquivo da lista: {}", app.avisos_path.display()));
         if changed
@@ -1584,7 +1600,7 @@ fn tab_sorteio(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                             )
                             .clicked()
                         {
-                            app.start_sorteio();
+                            app.request_stage_action(crate::app::StageAction::Sorteio);
                         }
                     }
 
@@ -1694,7 +1710,7 @@ fn tab_bingo(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                                 )
                                 .clicked()
                             {
-                                app.start_bingo(true);
+                                app.request_stage_action(crate::app::StageAction::BingoAuto);
                             }
                             if ui
                                 .button("Iniciar com chamada manual")
@@ -1703,7 +1719,7 @@ fn tab_bingo(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                                 )
                                 .clicked()
                             {
-                                app.start_bingo(false);
+                                app.request_stage_action(crate::app::StageAction::BingoManual);
                             }
                         });
                         cols[0].add_space(4.0);
@@ -3594,6 +3610,47 @@ pub fn slide_editor_ui(ui: &mut egui::Ui, slide: &mut Slide, id_salt: &str, inde
     });
 
     changed
+}
+
+/// Modal de confirmação ao trocar uma exibição ativa por outra.
+pub fn pending_stage_action_modal(app: &mut CatholicLyricsApp, ctx: &egui::Context) {
+    let Some(requested) = app.pending_stage_action else {
+        return;
+    };
+    let current = app
+        .active_stage_label()
+        .unwrap_or("Uma exibição")
+        .to_string();
+    let requested_label = requested.label().to_string();
+    let mut confirm = false;
+    let mut cancel = false;
+
+    egui::Window::new("Trocar exibição?")
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+        .show(ctx, |ui| {
+            ui.label(format!("A exibição \"{current}\" está ativa."));
+            ui.label(format!("Deseja encerrar e iniciar \"{requested_label}\"?"));
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui
+                    .button(RichText::new("Trocar exibição").strong())
+                    .clicked()
+                {
+                    confirm = true;
+                }
+                if ui.button("Cancelar").clicked() {
+                    cancel = true;
+                }
+            });
+        });
+
+    if confirm {
+        app.resolve_stage_action(true);
+    } else if cancel {
+        app.resolve_stage_action(false);
+    }
 }
 
 /// Modal de confirmação exibido quando há alterações não salvas antes de

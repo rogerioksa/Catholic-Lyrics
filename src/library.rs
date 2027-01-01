@@ -941,6 +941,365 @@ pub fn resolve_library_image_path_in(base_dir: &Path, relative_path: &str) -> Pa
     }
 }
 
+fn collect_image_refs(content: &str) -> Vec<String> {
+    split_content_blocks(content)
+        .into_iter()
+        .filter_map(|block| image_block_path(&block).map(|p| p.trim().to_string()))
+        .filter(|p| !p.is_empty())
+        .collect()
+}
+
+fn is_under_dir(path: &Path, dir: &Path) -> bool {
+    path.starts_with(dir)
+}
+
+/// Chave de mesclagem usada pelo autoload: fonte (se houver) ou título+tipo normalizado.
+pub fn library_item_merge_key(kind: &LibraryKind, title: &str, source: &str) -> String {
+    let source = source.trim().to_lowercase();
+    if !source.is_empty() {
+        format!("fonte:{}", source)
+    } else {
+        format!(
+            "titulo:{}:{}",
+            kind.label(),
+            crate::model::normalize_text(title.trim())
+        )
+    }
+}
+
+pub fn library_item_key(item: &LibraryItem) -> String {
+    library_item_merge_key(&item.kind, &item.title, &item.source)
+}
+
+fn canonical_or(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// Remove arquivos/pastas de um item removido da biblioteca.
+/// - Remove JSONs individuais em `base_dir/<kind>/` cujo item corresponda ao removido
+///   (mesmo `id` ou mesma chave de mesclagem fonte/título+tipo), sem tocar em arquivos
+///   que correspondam a algum item restante.
+/// - Remove imagens referenciadas em `base_dir/imagens/` com segurança:
+///   só apaga dentro de `imagens/` e preserva arquivos/pastas ainda usados por outros itens.
+pub fn delete_library_item_files(
+    base_dir: &Path,
+    removed: &LibraryItem,
+    remaining: &[LibraryItem],
+) -> Result<(), String> {
+    let mut errors: Vec<String> = Vec::new();
+    let removed_key = library_item_key(removed);
+    let remaining_keys: std::collections::BTreeSet<String> =
+        remaining.iter().map(library_item_key).collect();
+
+    // 1) JSON individual (match por id ou por chave de mesclagem; nunca apagar se ainda usado).
+    let kind_dir = base_dir.join(removed.kind.folder_name());
+    if kind_dir.is_dir() {
+        match std::fs::read_dir(&kind_dir) {
+            Ok(entries) => {
+                let mut paths: Vec<PathBuf> = entries
+                    .filter_map(|e| e.ok().map(|e| e.path()))
+                    .filter(|path| {
+                        path.is_file()
+                            && path
+                                .extension()
+                                .and_then(|ext| ext.to_str())
+                                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+                            && path.file_name().and_then(|name| name.to_str())
+                                != Some("download_state.json")
+                            && path.file_name().and_then(|name| name.to_str())
+                                != Some("biblioteca.json")
+                    })
+                    .collect();
+                paths.sort();
+                for path in paths {
+                    match load_library_item_file(&path) {
+                        Ok(item) => {
+                            let key = library_item_key(&item);
+                            let matches_removed = item.id == removed.id || key == removed_key;
+                            let still_used = remaining_keys.contains(&key);
+                            if matches_removed
+                                && !still_used
+                                && let Err(err) = std::fs::remove_file(&path)
+                                && err.kind() != std::io::ErrorKind::NotFound
+                            {
+                                errors.push(format!(
+                                    "Não foi possível excluir \"{}\": {err}",
+                                    path.display()
+                                ));
+                            }
+                        }
+                        Err(_) => {
+                            // arquivo inválido/ilegível: ignora (não é seguro assumir identidade)
+                        }
+                    }
+                }
+            }
+            Err(err) => {
+                errors.push(format!(
+                    "Não foi possível ler \"{}\": {err}",
+                    kind_dir.display()
+                ));
+            }
+        }
+    }
+
+    // 2) Imagens referenciadas pelo conteúdo removido.
+    let removed_refs = collect_image_refs(&removed.content);
+    if !removed_refs.is_empty() {
+        let base_canon = canonical_or(base_dir);
+        let images_dir = base_dir.join("imagens");
+        let images_canon = canonical_or(&images_dir);
+
+        // Referências ainda usadas por itens restantes.
+        let mut remaining_refs: std::collections::BTreeSet<String> =
+            std::collections::BTreeSet::new();
+        for item in remaining {
+            for r in collect_image_refs(&item.content) {
+                remaining_refs.insert(r.replace('\\', "/"));
+            }
+        }
+
+        // Agrupa por pasta imediata sob imagens/ (imagens/<folder>/...).
+        use std::collections::BTreeMap;
+        let mut by_folder: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for r in &removed_refs {
+            let rel = r.replace('\\', "/");
+            let mut parts = rel.split('/').filter(|p| !p.is_empty());
+            let first = parts.next().unwrap_or("");
+            let second = parts.next();
+            if first != "imagens" {
+                continue;
+            }
+            let Some(folder) = second else {
+                continue;
+            };
+            if folder == "." || folder == ".." {
+                continue;
+            }
+            by_folder.entry(folder.to_string()).or_default().push(rel);
+        }
+
+        for (folder, refs) in by_folder {
+            let folder_rel = format!("imagens/{folder}");
+            let folder_still_used = remaining_refs
+                .iter()
+                .any(|r| r.starts_with(&(folder_rel.clone() + "/")) || r == &folder_rel);
+            let folder_path = base_dir.join("imagens").join(&folder);
+            let folder_canon = canonical_or(&folder_path);
+            if !is_under_dir(&folder_canon, &images_canon)
+                || !is_under_dir(&folder_canon, &base_canon)
+            {
+                continue;
+            }
+
+            if !folder_still_used {
+                if folder_path.exists()
+                    && let Err(err) = std::fs::remove_dir_all(&folder_path)
+                    && err.kind() != std::io::ErrorKind::NotFound
+                {
+                    errors.push(format!(
+                        "Não foi possível excluir a pasta \"{}\": {err}",
+                        folder_path.display()
+                    ));
+                }
+                continue;
+            }
+
+            // Pasta compartilhada: remove apenas arquivos não referenciados por outros itens.
+            for r in refs {
+                if remaining_refs.contains(&r) {
+                    continue;
+                }
+                let target = resolve_library_image_path_in(base_dir, &r);
+                let target_canon = canonical_or(&target);
+                if !is_under_dir(&target_canon, &images_canon)
+                    || !is_under_dir(&target_canon, &base_canon)
+                {
+                    continue;
+                }
+                if target.exists()
+                    && let Err(err) = std::fs::remove_file(&target)
+                    && err.kind() != std::io::ErrorKind::NotFound
+                {
+                    errors.push(format!(
+                        "Não foi possível excluir \"{}\": {err}",
+                        target.display()
+                    ));
+                }
+            }
+
+            // Se a pasta ficou vazia, tenta removê-la (best-effort).
+            if folder_path.is_dir()
+                && let Ok(mut it) = std::fs::read_dir(&folder_path)
+                && it.next().is_none()
+            {
+                let _ = std::fs::remove_dir(&folder_path);
+            }
+        }
+    }
+
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join(" "))
+    }
+}
+
+/// Limpeza de inicialização: remove arquivos órfãos deixados por exclusões anteriores.
+///
+/// - Apaga imagens em `base_dir/imagens/` não referenciadas por nenhum item.
+/// - Apaga JSONs individuais de tipos conhecidos cuja chave não exista nos itens carregados
+///   ou que já estejam presentes na biblioteca consolidada (duplicatas).
+///
+/// Retorna quantos arquivos foram removidos. Nunca apaga fora de `base_dir`.
+pub fn cleanup_orphan_files(
+    base_dir: &Path,
+    items: &[LibraryItem],
+    consolidated_keys: &std::collections::BTreeSet<String>,
+) -> Result<usize, String> {
+    if !base_dir.exists() {
+        return Ok(0);
+    }
+    let base_canon = canonical_or(base_dir);
+    let mut removed_count: usize = 0;
+
+    // 1) Imagens órfãs.
+    let images_dir = base_dir.join("imagens");
+    if images_dir.is_dir() {
+        let images_canon = canonical_or(&images_dir);
+        let mut referenced: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for item in items {
+            for r in collect_image_refs(&item.content) {
+                referenced.insert(r.replace('\\', "/"));
+            }
+        }
+
+        // coleta arquivos recursivamente
+        let mut stack: Vec<PathBuf> = vec![images_dir.clone()];
+        let mut files: Vec<PathBuf> = Vec::new();
+        let mut dirs: Vec<PathBuf> = Vec::new();
+        while let Some(dir) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.filter_map(|e| e.ok()) {
+                let path = entry.path();
+                let canon = canonical_or(&path);
+                if !is_under_dir(&canon, &images_canon) {
+                    continue;
+                }
+                if path.is_dir() {
+                    dirs.push(path.clone());
+                    stack.push(path);
+                } else if path.is_file() {
+                    files.push(path);
+                }
+            }
+        }
+
+        for path in files {
+            let canon = canonical_or(&path);
+            if !is_under_dir(&canon, &images_canon) {
+                continue;
+            }
+            // relative like imagens/...
+            let rel = match canon.strip_prefix(&base_canon) {
+                Ok(r) => r.to_string_lossy().replace('\\', "/"),
+                Err(_) => match path.strip_prefix(base_dir) {
+                    Ok(r) => r.to_string_lossy().replace('\\', "/"),
+                    Err(_) => continue,
+                },
+            };
+            if referenced.contains(&rel) {
+                continue;
+            }
+            match std::fs::remove_file(&path) {
+                Ok(()) => removed_count += 1,
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => {
+                    // best-effort: ignora falha individual
+                }
+            }
+        }
+
+        // remove dirs vazios (bottom-up)
+        dirs.sort();
+        dirs.reverse();
+        for dir in dirs {
+            let canon = canonical_or(&dir);
+            if !is_under_dir(&canon, &images_canon) || canon == images_canon {
+                continue;
+            }
+            if let Ok(mut it) = std::fs::read_dir(&dir)
+                && it.next().is_none()
+            {
+                let _ = std::fs::remove_dir(&dir);
+            }
+        }
+    }
+
+    // 2) JSONs individuais órfãos em pastas de tipos conhecidos.
+    let known_keys: std::collections::BTreeSet<String> =
+        items.iter().map(library_item_key).collect();
+    let mut kind_dirs: Vec<(LibraryKind, PathBuf)> = Vec::new();
+    for kind in LibraryKind::default_all() {
+        for alias in kind.folder_aliases() {
+            let dir = base_dir.join(&alias);
+            if dir.is_dir() {
+                // avoid duplicates
+                if !kind_dirs.iter().any(|(_, d)| d == &dir) {
+                    kind_dirs.push((kind.clone(), dir));
+                }
+            }
+        }
+    }
+    for (kind, dir) in kind_dirs {
+        let dir_canon = canonical_or(&dir);
+        if !is_under_dir(&dir_canon, &base_canon) {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut paths: Vec<PathBuf> = entries
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|path| {
+                path.is_file()
+                    && path
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+                    && path.file_name().and_then(|name| name.to_str())
+                        != Some("download_state.json")
+                    && path.file_name().and_then(|name| name.to_str()) != Some("biblioteca.json")
+            })
+            .collect();
+        paths.sort();
+        for path in paths {
+            let canon = canonical_or(&path);
+            if !is_under_dir(&canon, &dir_canon) {
+                continue;
+            }
+            let Ok(mut parsed) = load_library_item_file(&path) else {
+                continue; // ilegível: não toca
+            };
+            // Normaliza tipo pela pasta conhecida (mesmo comportamento do scan/autoload).
+            parsed.kind = kind.clone();
+            let key = library_item_key(&parsed);
+            if known_keys.contains(&key) && !consolidated_keys.contains(&key) {
+                continue;
+            }
+            match std::fs::remove_file(&path) {
+                Ok(()) => removed_count += 1,
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => {}
+            }
+        }
+    }
+
+    Ok(removed_count)
+}
+
 /// Copia as imagens indicadas para uma nova pasta dentro de `base_dir/imagens/<slug>`.
 /// Devolve os caminhos relativos à pasta da biblioteca, na mesma ordem das origens.
 pub fn copy_images_to_library(
@@ -1519,6 +1878,187 @@ mod tests {
         assert!(json.contains("\"kind\":\"Aviso\""));
         let back: LibraryItem = serde_json::from_str(&json).unwrap();
         assert_eq!(back.kind.label(), "Aviso");
+    }
+
+    #[test]
+    fn delete_library_item_files_removes_json_and_images_by_id() {
+        let base = std::env::temp_dir().join(format!(
+            "slides-delete-item-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        let kind = LibraryKind::musica();
+        let kind_dir = base.join(kind.folder_name());
+        let img_dir = base.join("imagens").join("ave-maria");
+        std::fs::create_dir_all(&kind_dir).unwrap();
+        std::fs::create_dir_all(&img_dir).unwrap();
+
+        let mut removed = LibraryItem::new(10, kind.clone());
+        removed.title = "Ave Maria".into();
+        removed.content = "@imagem: imagens/ave-maria/a.png\n\nTexto".into();
+        let img_a = img_dir.join("a.png");
+        std::fs::write(&img_a, b"img").unwrap();
+        let json_path = kind_dir.join("ave-maria.json");
+        save_library_item_file(&json_path, &removed).unwrap();
+
+        delete_library_item_files(&base, &removed, &[]).unwrap();
+
+        assert!(!json_path.exists(), "json do item deve ser removido");
+        assert!(!img_dir.exists(), "pasta de imagens deve ser removida");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn delete_library_item_files_preserves_shared_folder_and_shared_file() {
+        let base = std::env::temp_dir().join(format!(
+            "slides-delete-shared-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        let kind = LibraryKind::musica();
+        let kind_dir = base.join(kind.folder_name());
+        let img_dir = base.join("imagens").join("shared");
+        std::fs::create_dir_all(&kind_dir).unwrap();
+        std::fs::create_dir_all(&img_dir).unwrap();
+
+        let mut removed = LibraryItem::new(1, kind.clone());
+        removed.title = "Removida".into();
+        removed.content = "@imagem: imagens/shared/a.png\n\n@imagem: imagens/shared/b.png".into();
+        let mut remaining = LibraryItem::new(2, kind.clone());
+        remaining.title = "Fica".into();
+        remaining.content = "@imagem: imagens/shared/a.png".into();
+
+        let a = img_dir.join("a.png");
+        let b = img_dir.join("b.png");
+        std::fs::write(&a, b"a").unwrap();
+        std::fs::write(&b, b"b").unwrap();
+        save_library_item_file(&kind_dir.join("removida.json"), &removed).unwrap();
+        save_library_item_file(&kind_dir.join("fica.json"), &remaining).unwrap();
+
+        delete_library_item_files(&base, &removed, &[remaining.clone()]).unwrap();
+
+        assert!(!kind_dir.join("removida.json").exists());
+        assert!(kind_dir.join("fica.json").exists());
+        assert!(a.exists(), "arquivo compartilhado deve permanecer");
+        assert!(!b.exists(), "arquivo não compartilhado deve ser removido");
+        assert!(img_dir.exists(), "pasta compartilhada deve permanecer");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn delete_library_item_files_preserves_json_with_different_key() {
+        let base = std::env::temp_dir().join(format!(
+            "slides-delete-diffkey-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        let kind = LibraryKind::musica();
+        let kind_dir = base.join(kind.folder_name());
+        std::fs::create_dir_all(&kind_dir).unwrap();
+
+        let mut removed = LibraryItem::new(1, kind.clone());
+        removed.title = "X".into();
+        removed.source = "src-x".into();
+        let mut other = LibraryItem::new(2, kind.clone());
+        other.title = "Y".into();
+        other.source = "src-y".into();
+        let other_path = kind_dir.join("outro.json");
+        save_library_item_file(&other_path, &other).unwrap();
+
+        delete_library_item_files(&base, &removed, &[]).unwrap();
+
+        assert!(other_path.exists(), "json de outro item deve permanecer");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn cleanup_orphan_files_removes_orphans_and_keeps_referenced() {
+        let base = std::env::temp_dir().join(format!(
+            "slides-cleanup-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        let kind = LibraryKind::musica();
+        let kind_dir = base.join(kind.folder_name());
+        let img_keep = base.join("imagens").join("keep");
+        let img_orphan = base.join("imagens").join("orphan");
+        std::fs::create_dir_all(&kind_dir).unwrap();
+        std::fs::create_dir_all(&img_keep).unwrap();
+        std::fs::create_dir_all(&img_orphan).unwrap();
+
+        let mut kept = LibraryItem::new(1, kind.clone());
+        kept.title = "Mantida".into();
+        kept.content = "@imagem: imagens/keep/a.png".into();
+        std::fs::write(img_keep.join("a.png"), b"a").unwrap();
+        std::fs::write(img_orphan.join("old.png"), b"old").unwrap();
+        // json correspondente ao item mantido
+        save_library_item_file(&kind_dir.join("mantida.json"), &kept).unwrap();
+        // json órfão (chave não existe)
+        let mut orphan_item = LibraryItem::new(99, kind.clone());
+        orphan_item.title = "Orfao".into();
+        orphan_item.source = "fonte-x".into();
+        save_library_item_file(&kind_dir.join("orfao.json"), &orphan_item).unwrap();
+        // download state preservado
+        std::fs::write(kind_dir.join("download_state.json"), b"{}").unwrap();
+
+        let removed = cleanup_orphan_files(&base, &[kept], &Default::default()).unwrap();
+        assert!(
+            removed >= 2,
+            "deve remover ao menos imagem orfa e json orfao"
+        );
+        assert!(img_keep.join("a.png").exists());
+        assert!(!img_orphan.join("old.png").exists());
+        assert!(!img_orphan.exists(), "pasta vazia deve ser removida");
+        assert!(kind_dir.join("mantida.json").exists());
+        assert!(!kind_dir.join("orfao.json").exists());
+        assert!(kind_dir.join("download_state.json").exists());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn cleanup_orphan_files_removes_duplicate_individual_json() {
+        let base = std::env::temp_dir().join(format!(
+            "slides-cleanup-dup-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        let kind = LibraryKind::musica();
+        let kind_dir = base.join(kind.folder_name());
+        std::fs::create_dir_all(&kind_dir).unwrap();
+
+        let mut item = LibraryItem::new(1, kind.clone());
+        item.title = "Ave Maria".into();
+        let dup_path = kind_dir.join("ave-maria.json");
+        save_library_item_file(&dup_path, &item).unwrap();
+
+        let keys = std::collections::BTreeSet::from([library_item_key(&item)]);
+        let removed = cleanup_orphan_files(&base, &[item], &keys).unwrap();
+        assert_eq!(removed, 1);
+        assert!(
+            !dup_path.exists(),
+            "json duplicado do consolidado deve ser removido"
+        );
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

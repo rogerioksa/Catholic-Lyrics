@@ -112,6 +112,29 @@ pub enum PendingAction {
     ImportPath(PathBuf),
 }
 
+/// Ação de palco/ferramenta que pode exigir confirmação quando já há uma
+/// exibição ativa.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StageAction {
+    Avisos,
+    Espera,
+    Sorteio,
+    BingoAuto,
+    BingoManual,
+}
+
+impl StageAction {
+    pub fn label(self) -> &'static str {
+        match self {
+            StageAction::Avisos => "Avisos (projetar)",
+            StageAction::Espera => "Espera: imagem + relógio",
+            StageAction::Sorteio => "Sorteio",
+            StageAction::BingoAuto => "Bingo (chamadas automáticas)",
+            StageAction::BingoManual => "Bingo (chamadas manuais)",
+        }
+    }
+}
+
 /// Mensagem temporária exibida na parte inferior da janela.
 #[derive(Clone, Debug)]
 pub struct Toast {
@@ -230,6 +253,8 @@ pub struct CatholicLyricsApp {
     pub toast: Option<Toast>,
     /// A??o aguardando decis?o sobre altera??es n?o salvas.
     pub pending_action: Option<PendingAction>,
+    /// Ação de palco aguardando confirmação para trocar uma exibição ativa.
+    pub pending_stage_action: Option<StageAction>,
     /// Estrutura de se??es selecionada na interface (aplicada ao clicar em ?Aplicar?).
     pub structure: StructurePreset,
     /// Biblioteca local (m?sicas, ora??es, preces).
@@ -487,6 +512,7 @@ impl CatholicLyricsApp {
             show_help: false,
             toast: None,
             pending_action: None,
+            pending_stage_action: None,
             structure,
             library: Library::new_empty(),
             library_path: None,
@@ -923,6 +949,59 @@ impl CatholicLyricsApp {
         // Abre a apresentação imediata em um processo separado e prioritário.
         // A apresentação ativa do editor não é alterada.
         self.launch_presenter_process(&temp, true, None, 0)
+    }
+
+    /// Nome da exibição ativa no momento (para confirmação de troca).
+    pub fn active_stage_label(&self) -> Option<&'static str> {
+        match self.mode {
+            Mode::Avisos => Some("Avisos"),
+            Mode::ImagemRelogio => Some("Espera (imagem + relógio)"),
+            Mode::Sorteio => Some("Sorteio"),
+            Mode::Bingo => Some("Bingo"),
+            Mode::Presenter => Some("Apresentação de slides"),
+            Mode::Editor => {
+                if self.module_stage_open {
+                    Some("Exibição em andamento")
+                } else {
+                    None
+                }
+            }
+        }
+    }
+
+    /// `true` quando há uma exibição ativa que pode ser substituída.
+    pub fn has_active_stage(&self) -> bool {
+        self.mode != Mode::Editor || self.module_stage_open
+    }
+
+    /// Solicita uma ação de palco: executa na hora se ocioso, ou guarda para
+    /// confirmação se já houver exibição ativa.
+    pub fn request_stage_action(&mut self, action: StageAction) {
+        if self.has_active_stage() {
+            self.pending_stage_action = Some(action);
+        } else {
+            self.execute_stage_action(action);
+        }
+    }
+
+    /// Executa a ação de palco solicitada.
+    pub fn execute_stage_action(&mut self, action: StageAction) {
+        match action {
+            StageAction::Avisos => self.start_avisos(),
+            StageAction::Espera => self.start_image_clock(),
+            StageAction::Sorteio => self.start_sorteio(),
+            StageAction::BingoAuto => self.start_bingo(true),
+            StageAction::BingoManual => self.start_bingo(false),
+        }
+    }
+
+    /// Resolve a confirmação de troca de exibição.
+    pub fn resolve_stage_action(&mut self, confirm: bool) {
+        if let Some(action) = self.pending_stage_action.take()
+            && confirm
+        {
+            self.execute_stage_action(action);
+        }
     }
 
     /// Inicia a exibição de avisos no padrão do Bingo: o modo muda só para o
@@ -2026,6 +2105,8 @@ impl CatholicLyricsApp {
 
         // 1) Biblioteca consolidada (primeira encontrada). Com pasta
         //    personalizada, somente a `biblioteca.json` dentro dela.
+        let mut consolidated_keys: std::collections::BTreeSet<String> =
+            std::collections::BTreeSet::new();
         let consolidated_candidates: Vec<PathBuf> = if custom_base {
             vec![library_base.join("biblioteca.json")]
         } else {
@@ -2037,6 +2118,11 @@ impl CatholicLyricsApp {
         for candidate in consolidated_candidates {
             if candidate.exists() {
                 if let Ok(library) = load_library(&candidate) {
+                    consolidated_keys = library
+                        .items
+                        .iter()
+                        .map(crate::library::library_item_key)
+                        .collect();
                     self.library = library;
                     self.library_path = Some(candidate);
                 }
@@ -2107,6 +2193,22 @@ impl CatholicLyricsApp {
         self.library_dirty = false;
         self.library_selected = 0;
         self.sync_library_kinds_with_items();
+
+        // Limpeza de inicialização: remove arquivos órfãos de exclusões anteriores
+        // na pasta base da biblioteca (onde ficam as imagens e os JSONs individuais).
+        match crate::library::cleanup_orphan_files(
+            &library_base,
+            &self.library.items,
+            &consolidated_keys,
+        ) {
+            Ok(count) if count > 0 => {
+                self.toast(
+                    format!("Limpeza inicial: {count} arquivo(s) órfão(s) removido(s)."),
+                    false,
+                );
+            }
+            _ => {}
+        }
     }
 
     /// Garante que todo tipo usado por itens carregados exista na lista de
@@ -2315,7 +2417,18 @@ impl CatholicLyricsApp {
     }
 
     pub fn library_remove_item(&mut self) {
-        if self.library.remove_item(self.library_selected).is_some() {
+        let removed = self.library.items.get(self.library_selected).cloned();
+        if let Some(removed) = removed
+            && self.library.remove_item(self.library_selected).is_some()
+        {
+            // Imagens e JSONs individuais ficam na pasta base da biblioteca.
+            let base_dir = crate::library::default_library_base_dir();
+            let remaining = self.library.items.clone();
+            if let Err(err) =
+                crate::library::delete_library_item_files(&base_dir, &removed, &remaining)
+            {
+                self.toast(err, true);
+            }
             self.library_dirty = true;
             if self.library_selected >= self.library.items.len() && self.library_selected > 0 {
                 self.library_selected -= 1;
@@ -3153,6 +3266,7 @@ pub(crate) mod tests {
             show_help: false,
             toast: None,
             pending_action: None,
+            pending_stage_action: None,
             structure: StructurePreset::Padrao,
             library: Library::new_empty(),
             library_path: None,
@@ -3188,6 +3302,46 @@ pub(crate) mod tests {
             module_stage_open: false,
             module_history_page: 0,
         }
+    }
+
+    #[test]
+    fn request_stage_action_executes_when_idle() {
+        let mut app = app_fixture();
+        assert_eq!(app.mode, Mode::Editor);
+        assert!(!app.module_stage_open);
+        app.request_stage_action(StageAction::Avisos);
+        assert_eq!(app.mode, Mode::Avisos);
+        assert!(app.pending_stage_action.is_none());
+    }
+
+    #[test]
+    fn request_stage_action_sets_pending_when_busy() {
+        let mut app = app_fixture();
+        app.mode = Mode::Avisos;
+        app.module_stage_open = true;
+        app.request_stage_action(StageAction::Sorteio);
+        assert_eq!(app.pending_stage_action, Some(StageAction::Sorteio));
+        assert_eq!(app.mode, Mode::Avisos);
+    }
+
+    #[test]
+    fn resolve_stage_action_confirm_executes() {
+        let mut app = app_fixture();
+        app.mode = Mode::Avisos;
+        app.pending_stage_action = Some(StageAction::Sorteio);
+        app.resolve_stage_action(true);
+        assert_eq!(app.mode, Mode::Sorteio);
+        assert!(app.pending_stage_action.is_none());
+    }
+
+    #[test]
+    fn resolve_stage_action_cancel_clears_without_executing() {
+        let mut app = app_fixture();
+        app.mode = Mode::Avisos;
+        app.pending_stage_action = Some(StageAction::Sorteio);
+        app.resolve_stage_action(false);
+        assert_eq!(app.mode, Mode::Avisos);
+        assert!(app.pending_stage_action.is_none());
     }
 
     #[test]

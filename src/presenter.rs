@@ -869,6 +869,11 @@ fn main_panel(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                             app.presenter.set_stage_monitor(None);
                         }
                     });
+                let stage_status = match current_monitor {
+                    Some(n) => format!("Palco: Monitor {} (tela cheia)", n + 1),
+                    None => "Palco: janela flutuante".to_string(),
+                };
+                ui.colored_label(ACCENT, stage_status);
                 ui.add_space(10.0);
 
                 // Seletor de arquivo: troca a missa exibida por outra gerada na montagem.
