@@ -298,35 +298,48 @@ pub fn default_avisos_path() -> PathBuf {
     crate::library::default_library_base_dir().join("avisos.json")
 }
 
-/// Desenha a tela de avisos ou imagem-relógio no viewport raiz; os controles
-/// ficam numa janela separada no monitor do operador.
-pub fn show_stage(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
+/// Modo avisos/espera normalizado como o Bingo: o editor (com o console na
+/// aba Avisos) continua na janela principal e o palco roda em viewport
+/// separado, em tela cheia no monitor de projeção — dá para manipular
+/// arquivos na janela principal durante o aguardo.
+pub fn show_operator(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
-    let clock_mode = app.mode == crate::app::Mode::ImagemRelogio;
+    crate::editor::show_editor(app, ui);
+    if show_stage_viewport(app, &ctx) {
+        close_stage(app, &ctx);
+    }
+}
 
-    if !app.avisos_stage_configured {
-        ctx.send_viewport_cmd(egui::ViewportCommand::Title(if clock_mode {
+fn show_stage_viewport(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) -> bool {
+    let clock_mode = app.mode == crate::app::Mode::ImagemRelogio;
+    let stage_id = egui::ViewportId::from_hash_of("slides-avisos-stage");
+    let builder = egui::ViewportBuilder::default()
+        .with_title(if clock_mode {
             "Catholic Lyrics · Imagem e relógio".to_string()
         } else {
             "Catholic Lyrics · Avisos".to_string()
-        }));
-        ctx.send_viewport_cmd(egui::ViewportCommand::Transparent(true));
-        ctx.send_viewport_cmd(egui::ViewportCommand::SetMonitor(
-            app.presenter.stage_monitor.unwrap_or(1),
-        ));
-        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
-        ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(false));
-        app.avisos_stage_configured = true;
-    }
+        })
+        .with_min_inner_size([480.0, 270.0])
+        .with_monitor(app.presenter.stage_monitor.unwrap_or(1))
+        .with_fullscreen(true)
+        .with_decorations(false);
+    let mut exit_requested = false;
+    ctx.show_viewport_immediate(stage_id, builder, |ui, _class| {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(200));
+        draw_stage_content(app, ui, clock_mode);
+        exit_requested = ui.input(|input| {
+            input.key_pressed(egui::Key::Escape) || input.viewport().close_requested()
+        });
+    });
+    exit_requested
+}
 
-    let exit_by_key = ui.input(|input| input.key_pressed(egui::Key::Escape));
-    if exit_by_key {
-        close_stage(app, &ctx);
-        return;
-    }
-
-    ui.ctx()
-        .request_repaint_after(std::time::Duration::from_millis(200));
+fn draw_stage_content(
+    app: &mut crate::app::CatholicLyricsApp,
+    ui: &mut egui::Ui,
+    clock_mode: bool,
+) {
     ui.painter().rect_filled(ui.max_rect(), 0.0, Color32::BLACK);
 
     if clock_mode {
@@ -336,9 +349,6 @@ pub fn show_stage(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
             // relógio somente se estiver habilitado).
             ui.painter().rect_filled(ui.max_rect(), 0.0, Color32::WHITE);
             draw_clock_overlay(ui, &app.avisos);
-            if show_controls(app, &ctx) {
-                close_stage(app, &ctx);
-            }
             return;
         }
         // Troca automática entre os slides da apresentação de espera.
@@ -363,9 +373,6 @@ pub fn show_stage(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
                 && !Path::new(path).is_file()
             {
                 show_stage_error(ui, &format!("Imagem não encontrada: {path}"));
-                if show_controls(app, &ctx) {
-                    close_stage(app, &ctx);
-                }
                 return;
             }
         }
@@ -377,10 +384,6 @@ pub fn show_stage(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
         }
     } else {
         draw_active_notice(app, ui);
-    }
-
-    if show_controls(app, &ctx) {
-        close_stage(app, &ctx);
     }
 }
 
@@ -726,10 +729,16 @@ fn draw_image_in_rect(ui: &egui::Ui, rect: Rect, path: &str) {
 }
 
 /// Prévia compacta (atual/próximo) de um aviso no controle de avisos.
-fn avisos_preview(ui: &mut egui::Ui, heading: &str, item: Option<&AvisoItem>, width: f32) {
+pub(crate) fn avisos_preview(
+    ui: &mut egui::Ui,
+    heading: &str,
+    item: Option<&AvisoItem>,
+    width: f32,
+) {
     ui.vertical(|ui| {
         ui.label(egui::RichText::new(heading).strong().small());
-        let (rect, _) = ui.allocate_exact_size(vec2(width, 92.0), egui::Sense::hover());
+        let height = (width * 9.0 / 16.0).max(92.0);
+        let (rect, _) = ui.allocate_exact_size(vec2(width, height), egui::Sense::hover());
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 4.0, Color32::from_rgb(0x12, 0x12, 0x12));
         painter.rect_stroke(
@@ -819,10 +828,16 @@ fn avisos_preview(ui: &mut egui::Ui, heading: &str, item: Option<&AvisoItem>, wi
 }
 
 /// Prévia compacta (atual/próximo) de um slide da apresentação de espera.
-fn clock_preview(ui: &mut egui::Ui, heading: &str, slide: Option<&ClockSlide>, width: f32) {
+pub(crate) fn clock_preview(
+    ui: &mut egui::Ui,
+    heading: &str,
+    slide: Option<&ClockSlide>,
+    width: f32,
+) {
     ui.vertical(|ui| {
         ui.label(egui::RichText::new(heading).strong().small());
-        let (rect, _) = ui.allocate_exact_size(vec2(width, 92.0), egui::Sense::hover());
+        let height = (width * 9.0 / 16.0).max(92.0);
+        let (rect, _) = ui.allocate_exact_size(vec2(width, height), egui::Sense::hover());
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 4.0, Color32::from_rgb(0x12, 0x12, 0x12));
         painter.rect_stroke(
@@ -868,208 +883,13 @@ fn clock_preview(ui: &mut egui::Ui, heading: &str, slide: Option<&ClockSlide>, w
     });
 }
 
-fn show_controls(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) -> bool {
-    let id = egui::ViewportId::from_hash_of("slides-avisos-control");
-    let builder = egui::ViewportBuilder::default()
-        .with_title("Catholic Lyrics · Controle de avisos")
-        .with_resizable(true)
-        .with_inner_size([560.0, 420.0])
-        .with_min_inner_size([420.0, 320.0])
-        .with_monitor(0);
-    let mut exit = false;
-    ctx.show_viewport_immediate(id, builder, |ui, _class| {
-        if ui.input(|input| input.viewport().close_requested()) {
-            exit = true;
-            return;
-        }
-        egui::CentralPanel::default().show(ui, |ui| {
-            // Barra da janela do controle: minimizar, maximizar/restaurar e fechar.
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("Catholic Lyrics · Controle").strong());
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if crate::icons::icon_button(ui, crate::icons::Icon::X, false, "Fechar")
-                        .clicked()
-                    {
-                        exit = true;
-                    }
-                    let is_maximized = ui
-                        .input(|input| input.viewport().maximized)
-                        .unwrap_or(false);
-                    if crate::icons::icon_button(
-                        ui,
-                        crate::icons::Icon::WindowMaximize,
-                        false,
-                        if is_maximized {
-                            "Restaurar"
-                        } else {
-                            "Maximizar"
-                        },
-                    )
-                    .clicked()
-                    {
-                        ctx.send_viewport_cmd_to(
-                            id,
-                            egui::ViewportCommand::Maximized(!is_maximized),
-                        );
-                    }
-                    if crate::icons::icon_button(ui, crate::icons::Icon::Minus, false, "Minimizar")
-                        .clicked()
-                    {
-                        ctx.send_viewport_cmd_to(id, egui::ViewportCommand::Minimized(true));
-                    }
-                });
-            });
-            ui.separator();
-            ui.add_space(8.0);
-            match app.mode {
-                crate::app::Mode::Avisos => {
-                    let total = app.avisos.items.len();
-                    let current = app.avisos_player.index();
-                    let title = app
-                        .avisos
-                        .items
-                        .get(current)
-                        .map(|item| item.titulo.as_str())
-                        .unwrap_or("Avisos");
-                    ui.heading(format!("Aviso {} de {total}", current + 1));
-                    ui.label(title);
-                    ui.add_space(6.0);
-                    let preview_w = (ui.available_width() / 2.0 - 4.0).max(150.0);
-                    let current_item = app.avisos.items.get(current);
-                    let next_item = app.avisos.items.get(current + 1);
-                    ui.horizontal(|ui| {
-                        avisos_preview(ui, "Atual", current_item, preview_w);
-                        avisos_preview(ui, "Próximo", next_item, preview_w);
-                    });
-                    ui.add_space(10.0);
-                    ui.horizontal(|ui| {
-                        let can_prev = current > 0;
-                        let can_next = current + 1 < total;
-                        if can_prev {
-                            crate::icons::icon_slot(
-                                ui,
-                                crate::icons::Icon::ChevronLeft,
-                                14.0,
-                                ui.visuals().text_color(),
-                            );
-                        }
-                        if ui
-                            .add_enabled(can_prev, egui::Button::new("Anterior"))
-                            .clicked()
-                        {
-                            app.avisos_player.previous();
-                        }
-                        if ui
-                            .add_enabled(can_next, egui::Button::new("Próximo"))
-                            .clicked()
-                        {
-                            app.avisos_player.advance();
-                        }
-                        if can_next {
-                            crate::icons::icon_slot(
-                                ui,
-                                crate::icons::Icon::ChevronRight,
-                                14.0,
-                                ui.visuals().text_color(),
-                            );
-                        }
-                    });
-                    if ui.input(|input| {
-                        input.key_pressed(egui::Key::ArrowLeft)
-                            || input.key_pressed(egui::Key::PageUp)
-                    }) {
-                        app.avisos_player.previous();
-                    }
-                    if ui.input(|input| {
-                        input.key_pressed(egui::Key::ArrowRight)
-                            || input.key_pressed(egui::Key::PageDown)
-                            || input.key_pressed(egui::Key::Space)
-                    }) {
-                        app.avisos_player.advance();
-                    }
-                }
-                crate::app::Mode::ImagemRelogio => {
-                    let slides = app.avisos.clock_slides();
-                    let total = slides.len().max(1);
-                    let index = app.clock_slide_index.min(total - 1);
-                    ui.heading("Apresentação de espera");
-                    if slides.is_empty() {
-                        ui.label("Sem conteúdo (tela branca)");
-                    } else {
-                        ui.label(format!(
-                            "Slide {} de {} · {} (relógio)",
-                            index + 1,
-                            total,
-                            crate::presenter::local_clock_hms()
-                        ));
-                    }
-                    ui.add_space(6.0);
-                    let preview_w = (ui.available_width() / 2.0 - 4.0).max(150.0);
-                    let current_slide = slides.get(index);
-                    let next_slide = slides.get(index + 1);
-                    ui.horizontal(|ui| {
-                        clock_preview(ui, "Atual", current_slide, preview_w);
-                        clock_preview(ui, "Próximo", next_slide, preview_w);
-                    });
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        if ui
-                            .add_enabled(index > 0, egui::Button::new("Anterior"))
-                            .clicked()
-                        {
-                            app.clock_slide_index = index - 1;
-                            app.clock_last_advance = Some(std::time::Instant::now());
-                        }
-                        if ui
-                            .add_enabled(index + 1 < slides.len(), egui::Button::new("Próximo"))
-                            .clicked()
-                        {
-                            app.clock_slide_index = index + 1;
-                            app.clock_last_advance = Some(std::time::Instant::now());
-                        }
-                        ui.checkbox(
-                            &mut app.avisos.clock_auto_advance,
-                            format!(
-                                "Troca automática a cada {}s",
-                                app.avisos.clock_interval_secs.clamp(3, 600)
-                            ),
-                        );
-                    });
-                }
-                _ => {}
-            }
-            ui.add_space(8.0);
-            if ui.button("Encerrar exibição (Esc)").clicked()
-                || ui.input(|input| input.key_pressed(egui::Key::Escape))
-            {
-                exit = true;
-            }
-        });
-    });
-    exit
-}
-
 fn close_stage(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) {
     app.exit_avisos();
     if app.avisos_isolated {
-        // Processo separado só de exibição: encerrar a exibição fecha este
-        // processo (o editor principal, em outro processo, não é afetado).
-        ctx.send_viewport_cmd_to(
-            egui::ViewportId::from_hash_of("slides-avisos-control"),
-            egui::ViewportCommand::Close,
-        );
+        // Processo aberto só para exibição (CLI `espera`/`avisos`): encerrar
+        // a exibição fecha este processo.
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        return;
     }
-    ctx.send_viewport_cmd_to(
-        egui::ViewportId::from_hash_of("slides-avisos-control"),
-        egui::ViewportCommand::Close,
-    );
-    ctx.send_viewport_cmd(egui::ViewportCommand::SetMonitor(0));
-    ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
-    ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(true));
-    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(1160.0, 660.0)));
-    ctx.send_viewport_cmd(egui::ViewportCommand::Title("Catholic Lyrics".to_string()));
 }
 
 #[cfg(test)]

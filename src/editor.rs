@@ -1002,6 +1002,114 @@ fn tab_avisos(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
         ui.add_space(8.0);
 
         let mut changed = false;
+
+        // Console da exibição embutido na janela principal (como o do Bingo):
+        // o palco roda em janela separada e o operador controla por aqui.
+        if app.mode == crate::app::Mode::Avisos {
+            let total = app.avisos.items.len();
+            let current = app.avisos_player.index();
+            let title = app
+                .avisos
+                .items
+                .get(current)
+                .map(|item| item.titulo.clone())
+                .unwrap_or_default();
+            ui.group(|ui| {
+                ui.label(RichText::new("Console").strong());
+                ui.label(format!("Aviso {} de {total}", current + 1));
+                if !title.is_empty() {
+                    ui.label(title);
+                }
+                ui.add_space(6.0);
+                let avail = ui.available_width();
+                let preview_w = ((avail - 8.0) / 2.0).clamp(160.0, 480.0);
+                let left_pad = ((avail - (preview_w * 2.0 + 8.0)) / 2.0).max(0.0);
+                let current_item = app.avisos.items.get(current);
+                let next_item = app.avisos.items.get(current + 1);
+                ui.horizontal(|ui| {
+                    ui.add_space(left_pad);
+                    crate::avisos::avisos_preview(ui, "Atual", current_item, preview_w);
+                    crate::avisos::avisos_preview(ui, "Próximo", next_item, preview_w);
+                });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(current > 0, egui::Button::new("Anterior"))
+                        .clicked()
+                    {
+                        app.avisos_player.previous();
+                    }
+                    if ui
+                        .add_enabled(current + 1 < total, egui::Button::new("Próximo"))
+                        .clicked()
+                    {
+                        app.avisos_player.advance();
+                    }
+                    if ui.button("Encerrar exibição").clicked() {
+                        app.exit_avisos();
+                    }
+                });
+            });
+            ui.add_space(8.0);
+        } else if app.mode == crate::app::Mode::ImagemRelogio {
+            let slides = app.avisos.clock_slides();
+            let total = slides.len().max(1);
+            let index = app.clock_slide_index.min(total - 1);
+            ui.group(|ui| {
+                ui.label(RichText::new("Console").strong());
+                if slides.is_empty() {
+                    ui.label("Sem conteúdo (tela branca)");
+                } else {
+                    ui.label(format!(
+                        "Slide {} de {} · {} (relógio)",
+                        index + 1,
+                        total,
+                        crate::presenter::local_clock_hms()
+                    ));
+                }
+                ui.add_space(6.0);
+                let avail = ui.available_width();
+                let preview_w = ((avail - 8.0) / 2.0).clamp(160.0, 480.0);
+                let left_pad = ((avail - (preview_w * 2.0 + 8.0)) / 2.0).max(0.0);
+                let current_slide = slides.get(index);
+                let next_slide = slides.get(index + 1);
+                ui.horizontal(|ui| {
+                    ui.add_space(left_pad);
+                    crate::avisos::clock_preview(ui, "Atual", current_slide, preview_w);
+                    crate::avisos::clock_preview(ui, "Próximo", next_slide, preview_w);
+                });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(index > 0, egui::Button::new("Anterior"))
+                        .clicked()
+                    {
+                        app.clock_slide_index = index - 1;
+                        app.clock_last_advance = Some(std::time::Instant::now());
+                    }
+                    if ui
+                        .add_enabled(index + 1 < slides.len(), egui::Button::new("Próximo"))
+                        .clicked()
+                    {
+                        app.clock_slide_index = index + 1;
+                        app.clock_last_advance = Some(std::time::Instant::now());
+                    }
+                    changed |= ui
+                        .checkbox(
+                            &mut app.avisos.clock_auto_advance,
+                            format!(
+                                "Troca automática a cada {}s",
+                                app.avisos.clock_interval_secs.clamp(3, 600)
+                            ),
+                        )
+                        .changed();
+                    if ui.button("Encerrar exibição").clicked() {
+                        app.exit_avisos();
+                    }
+                });
+            });
+            ui.add_space(8.0);
+        }
         ui.horizontal_wrapped(|ui| {
             if ui.button("+ Texto").clicked() {
                 app.avisos.items.push(crate::avisos::AvisoItem::text(

@@ -11,7 +11,7 @@ modo apresentador em **dois monitores**, slides de **seleção de alternativas**
 “Mistério da Fé” em uma missa), **seções da celebração** (Ritos Iniciais · Liturgia da Palavra ·
 Liturgia Eucarística · Ritos Finais), **importação do PowerPoint** (`.pptx` e `.ppt`), correção de
 erros **ao vivo** sem que o público veja, salvamento em **JSON**, avisos com texto/imagem/vídeo/
-YouTube e apresentação de espera com relógio configurável em processo separado.
+YouTube e apresentação de espera com relógio configurável, exibida em janela separada com console na janela principal.
 
 Construído com [`eframe`/`egui`](https://github.com/emilk/egui) 0.38 (renderizador **wgpu**),
 `serde`/`serde_json`, `rfd` (diálogos nativos de arquivo), `zip` + `roxmltree` (importação de `.pptx`).
@@ -126,9 +126,10 @@ gh release create v<versão> dist\Catholic-Lyrics-Setup-<versão>.exe --title "C
   (título + texto) em sequência, com troca automática configurável (segundos).
 - **Relógio opcional e configurável**: ligar/desligar, posição na tela (quatro cantos ou centro),
   tamanho da fonte (px) e cor do texto.
-- Avisos e espera abrem em **processo separado** (janela de exibição própria): o editor continua
-  livre para manipular arquivos durante o aguardo; encerrar a exibição (Esc) fecha só aquele
-  processo. Sem nenhum conteúdo inserido, a exibição abre em **tela branca**.
+- Avisos e espera exibem o palco em **janela separada** (mesmo padrão do Bingo): o controle fica
+  num **console na própria janela principal** (aba Avisos, com prévia do item atual e do próximo
+  e botões Anterior/Próximo/Encerrar), e dá para manipular arquivos durante o aguardo. Sem
+  nenhum conteúdo inserido, a exibição abre em **tela branca**.
 
 **Arquivos**
 - Apresentações em JSON legível (`schema: 1`), com valores padrão para campos omitidos.
@@ -219,7 +220,7 @@ Exemplos:
 # Reclassifica um JSON existente usando outra estrutura
 .\target\release\catholic-lyrics.exe estrutura exemplos\4-domingo-da-pascoa-2026.json completo outro.json
 
-# Apresentação de espera / avisos em processo separado (editor continua livre)
+# Apresentação de espera / avisos dedicados por linha de comando (palco + console)
 .\target\release\catholic-lyrics.exe espera --isolado
 .\target\release\catholic-lyrics.exe avisos --isolado
 ```
@@ -281,8 +282,9 @@ Sorteio e Bingo), **Configurações** e, por último, **Sobre** (o modo apresent
   sugerida escolhida aqui (ou na Montagem) define a seção dos slides quando o item é inserido.
 - **Avisos** (pelo menu **Ferramentas**): sequência manual de avisos (texto, imagem, vídeo ou link do
   YouTube — tudo opcional) e a **apresentação de espera** (imagens e/ou slide personalizado, com
-  relógio opcional/configurável). Ambos abrem a exibição em **processo separado**, deixando o
-  editor livre; sem conteúdo, a exibição abre em **tela branca**.
+  relógio opcional/configurável). A exibição roda em janela separada e o controle fica no
+  console da própria aba (como o do Bingo), deixando o editor livre; sem conteúdo, abre em
+  **tela branca**.
 - **Sobre:** informações do sistema — descrição, versão, código-fonte e dependências, mapa dos
   módulos em `src/`, arquivos gerados (`biblioteca.json`, `historico.json`, PNGs de slides) e
   comandos de compilação.
@@ -629,7 +631,7 @@ src/
 ├── presenter.rs      Interface do modo apresentador (barra de controle, painéis, janela de
 │                      exibição em segundo monitor, grade de slides)
 ├── avisos.rs          Avisos (texto/imagem/vídeo/YouTube) e apresentação de espera com
-│                      relógio configurável, exibidos em processo separado
+│                      relógio configurável; palco em janela separada, console na aba Avisos
 ├── library.rs         Biblioteca local (músicas, orações, preces) e tipos personalizados
 ├── lyrics_import.rs   Busca/importação de letras por link
 ├── instances.rs       Marcadores de instâncias/processos abertos (telas em paralelo)
