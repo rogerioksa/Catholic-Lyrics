@@ -986,6 +986,10 @@ fn montagem_preview_body(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
 
 fn tab_avisos(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     egui::CentralPanel::default().show(ui, |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt("avisos_tab_scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
         ui.add_space(8.0);
         ui.horizontal_wrapped(|ui| {
             ui.heading("Avisos");
@@ -1390,6 +1394,7 @@ fn tab_avisos(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
         {
             app.toast(error, true);
         }
+            });
     });
 }
 
