@@ -10,8 +10,8 @@ Aplicativo desktop em **Rust** para organizar letras católicas e **construir e 
 modo apresentador em **dois monitores**, slides de **seleção de alternativas** (como o
 “Mistério da Fé” em uma missa), **seções da celebração** (Ritos Iniciais · Liturgia da Palavra ·
 Liturgia Eucarística · Ritos Finais), **importação do PowerPoint** (`.pptx` e `.ppt`), correção de
-erros **ao vivo** sem que o público veja, salvamento em **JSON**, avisos com texto/imagem/vídeo/
-YouTube e apresentação de espera com relógio configurável, exibida em janela separada com console na janela principal.
+erros **ao vivo** sem que o público veja, salvamento em **JSON**, avisos com texto e imagens
+e apresentação de espera com relógio configurável, exibida em janela separada com console na janela principal.
 
 Construído com [`eframe`/`egui`](https://github.com/emilk/egui) 0.38 (renderizador **wgpu**),
 `serde`/`serde_json`, `rfd` (diálogos nativos de arquivo), `zip` + `roxmltree` (importação de `.pptx`).
@@ -120,7 +120,7 @@ gh release create v<versão> dist\Catholic-Lyrics-Setup-<versão>.exe --title "C
 - Ao sair, o editor volta no slide que estava ativo.
 
 **Avisos e apresentação de espera** (aba **Avisos**, menu **Ferramentas**)
-- Sequência manual de avisos com **texto, imagem, vídeo local ou link do YouTube** — todos
+- Sequência manual de avisos com **texto ou imagem** — todos
   opcionais: nada precisa ser inserido.
 - **Apresentação de espera** (antes da celebração): várias imagens e/ou um slide personalizado
   (título + texto) em sequência, com troca automática configurável (segundos).
@@ -280,8 +280,8 @@ Sorteio e Bingo), **Configurações** e, por último, **Sobre** (o modo apresent
   (letra/oracão; blocos separados por linha em branco viram slides ao inserir; o título do item aparece só no primeiro slide, sem marcação de quantidade; slides sem título ficam com o texto centralizado verticalmente), seguidos de fonte,
   tags e seção sugerida. O botão **Inserir na projeção** insere o item na apresentação. A seção
   sugerida escolhida aqui (ou na Montagem) define a seção dos slides quando o item é inserido.
-- **Avisos** (pelo menu **Ferramentas**): sequência manual de avisos (texto, imagem, vídeo ou link do
-  YouTube — tudo opcional) e a **apresentação de espera** (imagens e/ou slide personalizado, com
+- **Avisos** (pelo menu **Ferramentas**): sequência manual de avisos (texto ou imagem —
+  tudo opcional) e a **apresentação de espera** (imagens e/ou slide personalizado, com
   relógio opcional/configurável). A exibição roda em janela separada e o controle fica no
   console da própria aba (como o do Bingo), deixando o editor livre; sem conteúdo, abre em
   **tela branca**.
@@ -630,7 +630,7 @@ src/
 ├── editor.rs         Interface do editor (barra, abas, lista de slides, modais, ajuda)
 ├── presenter.rs      Interface do modo apresentador (barra de controle, painéis, janela de
 │                      exibição em segundo monitor, grade de slides)
-├── avisos.rs          Avisos (texto/imagem/vídeo/YouTube) e apresentação de espera com
+├── avisos.rs          Avisos (texto/imagem) e apresentação de espera com
 │                      relógio configurável; palco em janela separada, console na aba Avisos
 ├── library.rs         Biblioteca local (músicas, orações, preces) e tipos personalizados
 ├── lyrics_import.rs   Busca/importação de letras por link
@@ -661,7 +661,7 @@ cargo test
 cargo clippy --all-targets
 ```
 
-A suíte tem **193 testes** cobrindo:
+A suíte tem **188 testes** cobrindo:
 - `model`: validação (erros e avisos), round-trip JSON, valores padrão, operações na lista de slides,
   normalização de texto, classificação por palavras-chave (4 seções, sem falsos positivos para
   “Santo Expedito”/“Bom Pastor”), presets Padrão/Alternativo/Completo, herança de seção, regra do
@@ -677,7 +677,7 @@ A suíte tem **193 testes** cobrindo:
   ignorados e reportados, classificação automática nas 3 estruturas, escape de entidades
   XML/Unicode, erros para arquivos inválidos.
 - `storage`: gravação/leitura JSON e erros de leitura.
-- `avisos`: deck de avisos (texto/imagem/vídeo/YouTube), slides da espera, relógio e links do YouTube.
+- `avisos`: deck de avisos (texto/imagem), slides da espera e relógio.
 - `cli`: todos os comandos (incluindo `importar --estrutura` e `estrutura`) e rejeição de
   argumentos inválidos.
 - `theme`, `render`, `presenter`: paletas, helpers e truncamento de texto.

@@ -1135,42 +1135,7 @@ fn tab_avisos(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                 app.avisos_selected = Some(app.avisos.items.len() - 1);
                 changed = true;
             }
-            if ui.button("+ Vídeo").clicked()
-                && let Some(path) = rfd::FileDialog::new()
-                    .add_filter("Vídeos", &["mp4", "webm", "mov", "m4v"])
-                    .pick_file()
-            {
-                let title = path
-                    .file_stem()
-                    .and_then(|value| value.to_str())
-                    .unwrap_or("Vídeo")
-                    .to_string();
-                app.avisos
-                    .items
-                    .push(crate::avisos::AvisoItem::video(title, path.display().to_string()));
-                app.avisos_selected = Some(app.avisos.items.len() - 1);
-                changed = true;
-            }
 
-            ui.add(
-                egui::TextEdit::singleline(&mut app.youtube_input)
-                    .hint_text("Link do YouTube")
-                    .desired_width(240.0),
-            );
-            if ui.button("+ YouTube").clicked() {
-                match crate::avisos::youtube_embed_url(&app.youtube_input) {
-                    Ok(_) => {
-                        app.avisos.items.push(crate::avisos::AvisoItem::youtube(
-                            "Vídeo do YouTube",
-                            app.youtube_input.trim(),
-                        ));
-                        app.avisos_selected = Some(app.avisos.items.len() - 1);
-                        app.youtube_input.clear();
-                        changed = true;
-                    }
-                    Err(error) => app.toast(error, true),
-                }
-            }
         });
 
         ui.add_space(8.0);
@@ -1317,7 +1282,7 @@ fn tab_avisos(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
 
         if app.avisos.items.is_empty() {
             ui.centered_and_justified(|ui| {
-                ui.weak("Opcional: adicione textos, imagens, vídeos ou links do YouTube — ou apresente sem itens (tela branca). Os caminhos dos arquivos são mantidos como selecionados.");
+                ui.weak("Opcional: adicione textos ou imagens — ou apresente sem itens (tela branca). Os caminhos dos arquivos são mantidos como selecionados.");
             });
         } else {
             let selected = app
@@ -1335,8 +1300,6 @@ fn tab_avisos(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                             let icon = match &item.conteudo {
                                 crate::avisos::AvisoConteudo::Texto(_) => crate::icons::Icon::Type,
                                 crate::avisos::AvisoConteudo::Imagem(_) => crate::icons::Icon::Image,
-                                crate::avisos::AvisoConteudo::VideoArquivo(_) => crate::icons::Icon::Video,
-                                crate::avisos::AvisoConteudo::Youtube(_) => crate::icons::Icon::Play,
                             };
                             let title = if item.titulo.trim().is_empty() {
                                 format!("Item {}", index + 1)
@@ -1402,8 +1365,7 @@ fn tab_avisos(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                                 changed = true;
                             }
                         }
-                        crate::avisos::AvisoConteudo::Imagem(path)
-                        | crate::avisos::AvisoConteudo::VideoArquivo(path) => {
+                        crate::avisos::AvisoConteudo::Imagem(path) => {
                             columns[1].label("Arquivo selecionado:");
                             if columns[1].text_edit_singleline(path).changed() {
                                 changed = true;
@@ -1413,20 +1375,6 @@ fn tab_avisos(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                                     ERROR_COLOR,
                                     "Arquivo não encontrado neste caminho.",
                                 );
-                            }
-                        }
-                        crate::avisos::AvisoConteudo::Youtube(url) => {
-                            if columns[1]
-                                .add(
-                                    egui::TextEdit::singleline(url)
-                                        .hint_text("https://www.youtube.com/watch?v=…"),
-                                )
-                                .changed()
-                            {
-                                changed = true;
-                            }
-                            if let Err(error) = crate::avisos::youtube_embed_url(url) {
-                                columns[1].colored_label(ERROR_COLOR, error);
                             }
                         }
                     }

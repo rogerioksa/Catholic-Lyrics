@@ -9,8 +9,6 @@ use serde::{Deserialize, Serialize};
 pub enum AvisoConteudo {
     Texto(String),
     Imagem(String),
-    VideoArquivo(String),
-    Youtube(String),
 }
 
 /// Um item ordenado da lista de avisos.
@@ -32,20 +30,6 @@ impl AvisoItem {
         Self {
             titulo: title.into(),
             conteudo: AvisoConteudo::Imagem(path.into()),
-        }
-    }
-
-    pub fn video(title: impl Into<String>, path: impl Into<String>) -> Self {
-        Self {
-            titulo: title.into(),
-            conteudo: AvisoConteudo::VideoArquivo(path.into()),
-        }
-    }
-
-    pub fn youtube(title: impl Into<String>, url: impl Into<String>) -> Self {
-        Self {
-            titulo: title.into(),
-            conteudo: AvisoConteudo::Youtube(url.into()),
         }
     }
 }
@@ -177,7 +161,24 @@ impl AvisosDeck {
         }
         let json = std::fs::read_to_string(path)
             .map_err(|error| format!("Não foi possível ler {}: {error}", path.display()))?;
-        let mut deck: Self = serde_json::from_str(&json)
+        // Arquivos antigos com itens de vídeo/YouTube (removidos): descarta só
+        // esses itens, preservando o restante do deck.
+        let mut value: serde_json::Value = serde_json::from_str(&json)
+            .map_err(|error| format!("Arquivo de avisos inválido {}: {error}", path.display()))?;
+        if let Some(items) = value
+            .get_mut("items")
+            .and_then(|items| items.as_array_mut())
+        {
+            items.retain(|item| {
+                matches!(
+                    item.get("conteudo")
+                        .and_then(|conteudo| conteudo.get("tipo"))
+                        .and_then(|tipo| tipo.as_str()),
+                    Some("texto") | Some("imagem")
+                )
+            });
+        }
+        let mut deck: Self = serde_json::from_value(value)
             .map_err(|error| format!("Arquivo de avisos inválido {}: {error}", path.display()))?;
         deck.normalize_clock_images();
         if deck.clock_interval_secs == 0 {
@@ -246,52 +247,6 @@ impl AvisosPlayer {
         self.index -= 1;
         true
     }
-}
-
-/// Converte URLs públicas do YouTube para uma URL de incorporação segura.
-/// Não aceita redirecionadores nem hosts externos.
-pub fn youtube_embed_url(input: &str) -> Result<String, String> {
-    let url = egui_webview::url::Url::parse(input.trim())
-        .map_err(|_| "Informe um link válido do YouTube.".to_string())?;
-    if url.scheme() != "https" {
-        return Err("O link do YouTube deve usar HTTPS.".to_string());
-    }
-
-    let host = url
-        .host_str()
-        .unwrap_or_default()
-        .trim_start_matches("www.")
-        .to_ascii_lowercase();
-    let segments: Vec<_> = url.path_segments().into_iter().flatten().collect();
-    let video_id: Option<String> = if host == "youtu.be" {
-        segments.first().map(|segment| (*segment).to_string())
-    } else if matches!(host.as_str(), "youtube.com" | "m.youtube.com") {
-        match segments.as_slice() {
-            ["watch"] => url
-                .query_pairs()
-                .find_map(|(key, value)| (key == "v").then(|| value.into_owned())),
-            [kind, id, ..] if matches!(*kind, "embed" | "shorts" | "live") => {
-                Some((*id).to_string())
-            }
-            _ => None,
-        }
-    } else {
-        return Err("Aceito somente links do YouTube.".to_string());
-    };
-
-    let Some(video_id) = video_id else {
-        return Err("O link não contém um vídeo do YouTube reconhecido.".to_string());
-    };
-    if video_id.len() != 11
-        || !video_id
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
-    {
-        return Err("O identificador do vídeo do YouTube é inválido.".to_string());
-    }
-    Ok(format!(
-        "https://www.youtube-nocookie.com/embed/{video_id}?autoplay=1&controls=1"
-    ))
 }
 
 pub fn default_avisos_path() -> PathBuf {
@@ -396,7 +351,6 @@ fn draw_active_notice(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui
 
     match item.conteudo {
         AvisoConteudo::Texto(text) => {
-            app.avisos_webview_item = None;
             let size = ui.available_size();
             ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::Center), |ui| {
                 ui.add_space(size.y * 0.2);
@@ -415,134 +369,9 @@ fn draw_active_notice(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui
             });
         }
         AvisoConteudo::Imagem(path) => {
-            app.avisos_webview_item = None;
             draw_image(ui, &path);
         }
-        AvisoConteudo::VideoArquivo(path) => {
-            let key = format!("arquivo:{path}");
-            show_video_webview(
-                app,
-                ui,
-                &key,
-                video_file_url(Path::new(&path)).map(egui_webview::WebViewSource::Url),
-            );
-        }
-        AvisoConteudo::Youtube(url) => {
-            let key = format!("youtube:{url}");
-            let source = youtube_embed_url(&url)
-                .map(|embed| egui_webview::WebViewSource::Html(youtube_iframe_html(&embed)));
-            show_video_webview(app, ui, &key, source);
-        }
     }
-}
-
-fn show_video_webview(
-    app: &mut crate::app::CatholicLyricsApp,
-    ui: &mut egui::Ui,
-    key: &str,
-    source: Result<egui_webview::WebViewSource, String>,
-) {
-    let source = match source {
-        Ok(source) => source,
-        Err(error) => {
-            app.avisos_webview_item = None;
-            show_stage_error(ui, &error);
-            return;
-        }
-    };
-    if app.avisos_webview.is_none() {
-        if let Some(error) = app.avisos_webview_error.as_deref() {
-            show_stage_error(ui, error);
-            return;
-        }
-        let Some(embedded_views) = app.avisos_embedded_views.clone() else {
-            show_stage_error(
-                ui,
-                "O WebView integrado não está disponível neste viewport.",
-            );
-            return;
-        };
-        let blank = egui_webview::WebViewSource::Html(
-            "<!doctype html><html><body style='margin:0;background:#000'></body></html>"
-                .to_string(),
-        );
-        match egui_webview::WebViewInstance::new(
-            ui.ctx(),
-            egui::Id::unique("slides_avisos_webview"),
-            &blank,
-            &embedded_views,
-        ) {
-            Ok(mut webview) => {
-                webview.set_trust(egui_webview::PageTrust::Full);
-                app.avisos_webview = Some(webview);
-                app.avisos_webview_error = None;
-            }
-            Err(error) => {
-                let message = error.to_string();
-                app.avisos_webview_error = Some(message.clone());
-                show_stage_error(ui, &message);
-                return;
-            }
-        }
-    }
-    let Some(webview) = app.avisos_webview.as_mut() else {
-        show_stage_error(
-            ui,
-            app.avisos_webview_error
-                .as_deref()
-                .unwrap_or("O WebView integrado não pôde ser iniciado."),
-        );
-        return;
-    };
-
-    if app.avisos_webview_item.as_deref() != Some(key) {
-        webview.load(&source);
-        app.avisos_webview_item = Some(key.to_string());
-    }
-    let size = ui.available_size();
-    let _ = webview.ui(ui, size);
-}
-
-fn video_file_url(path: &Path) -> Result<egui_webview::url::Url, String> {
-    if !path.is_file() {
-        return Err(format!(
-            "Arquivo de vídeo não encontrado: {}",
-            path.display()
-        ));
-    }
-    let allowed = path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| {
-            matches!(
-                extension.to_ascii_lowercase().as_str(),
-                "mp4" | "webm" | "mov" | "m4v"
-            )
-        });
-    if !allowed {
-        return Err("Formato não suportado. Use MP4, WebM, MOV ou M4V.".to_string());
-    }
-    egui_webview::url::Url::from_file_path(path)
-        .map_err(|_| "O caminho do vídeo não pôde ser convertido para URL.".to_string())
-}
-
-fn youtube_iframe_html(embed_url: &str) -> String {
-    format!(
-        "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>\
-         <body style='margin:0;background:#000'><iframe src='{}' title='Vídeo do YouTube' \
-         allow='autoplay; encrypted-media; picture-in-picture; fullscreen' allowfullscreen \
-         style='border:0;width:100vw;height:100vh'></iframe></body></html>",
-        escape_html_attribute(embed_url)
-    )
-}
-
-fn escape_html_attribute(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('\'', "&#39;")
-        .replace('"', "&quot;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
 }
 
 fn draw_image_clock(ui: &mut egui::Ui, path: &str, deck: &AvisosDeck) {
@@ -787,42 +616,6 @@ pub(crate) fn avisos_preview(
                     Color32::from_rgb(0xC8, 0xCD, 0xD6),
                 );
             }
-            AvisoConteudo::VideoArquivo(path) => {
-                let lines = [
-                    ("▶ Vídeo", Color32::WHITE, 14.0),
-                    (
-                        item.titulo.as_str(),
-                        Color32::from_rgb(0xC8, 0xCD, 0xD6),
-                        12.0,
-                    ),
-                    (path.as_str(), Color32::from_rgb(0x9A, 0x9F, 0xA8), 11.0),
-                ];
-                let mut y = rect.top() + 10.0;
-                for (text, color, size) in lines {
-                    let galley =
-                        painter.layout_no_wrap(text.to_string(), FontId::proportional(size), color);
-                    painter.galley(pos2(rect.left() + 8.0, y), galley, color);
-                    y += size + 6.0;
-                }
-            }
-            AvisoConteudo::Youtube(url) => {
-                let lines = [
-                    ("YouTube", Color32::WHITE, 14.0),
-                    (
-                        item.titulo.as_str(),
-                        Color32::from_rgb(0xC8, 0xCD, 0xD6),
-                        12.0,
-                    ),
-                    (url.as_str(), Color32::from_rgb(0x9A, 0x9F, 0xA8), 11.0),
-                ];
-                let mut y = rect.top() + 10.0;
-                for (text, color, size) in lines {
-                    let galley =
-                        painter.layout_no_wrap(text.to_string(), FontId::proportional(size), color);
-                    painter.galley(pos2(rect.left() + 8.0, y), galley, color);
-                    y += size + 6.0;
-                }
-            }
         }
     });
 }
@@ -895,7 +688,6 @@ fn close_stage(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     #[test]
     fn waiting_clock_slides_combine_multiple_images_and_custom_slide() {
@@ -950,13 +742,11 @@ mod tests {
     }
 
     #[test]
-    fn avisos_deck_roundtrips_text_images_local_video_and_youtube() {
+    fn avisos_deck_roundtrips_text_and_images() {
         let deck = AvisosDeck {
             items: vec![
                 AvisoItem::text("Aviso", "Reunião após a missa"),
                 AvisoItem::image("Cartaz", "cartaz.png"),
-                AvisoItem::video("Vídeo", "video.mp4"),
-                AvisoItem::youtube("Canal", "https://youtu.be/abcdefghijk"),
             ],
             clock_image_path: Some("fundo.png".into()),
             clock_images: vec!["espera1.png".into(), "espera2.png".into()],
@@ -997,25 +787,6 @@ mod tests {
     }
 
     #[test]
-    fn youtube_links_become_safe_embedded_urls() {
-        assert_eq!(
-            youtube_embed_url("https://youtu.be/abcdefghijk").as_deref(),
-            Ok("https://www.youtube-nocookie.com/embed/abcdefghijk?autoplay=1&controls=1")
-        );
-        assert_eq!(
-            youtube_embed_url("https://www.youtube.com/watch?v=abcdefghijk").as_deref(),
-            Ok("https://www.youtube-nocookie.com/embed/abcdefghijk?autoplay=1&controls=1")
-        );
-    }
-
-    #[test]
-    fn youtube_link_rejects_non_youtube_hosts_and_malformed_ids() {
-        assert!(youtube_embed_url("https://example.com/watch?v=abcdefghijk").is_err());
-        assert!(youtube_embed_url("https://youtube.com/watch?v=short").is_err());
-        assert!(youtube_embed_url("not a url").is_err());
-    }
-
-    #[test]
     fn aviso_navigation_is_manual_and_stays_within_deck_bounds() {
         let mut player = AvisosPlayer::new(3);
 
@@ -1028,43 +799,5 @@ mod tests {
         assert_eq!(player.index(), 2);
         assert!(player.previous());
         assert_eq!(player.index(), 1);
-    }
-
-    #[test]
-    fn local_video_uses_a_file_url_for_integrated_webview_playback() {
-        let path =
-            std::env::temp_dir().join(format!("slides-avisos-video-{}.mp4", std::process::id()));
-        std::fs::write(&path, b"test video").unwrap();
-
-        let source = video_file_url(&path).unwrap();
-        let _ = std::fs::remove_file(&path);
-
-        assert_eq!(
-            source.as_str(),
-            egui_webview::url::Url::from_file_path(&path)
-                .unwrap()
-                .as_str()
-        );
-    }
-
-    #[test]
-    fn local_video_url_rejects_missing_files_and_unsupported_formats() {
-        let missing = PathBuf::from("missing-slide-video.mp4");
-        assert!(video_file_url(&missing).is_err());
-
-        let path =
-            std::env::temp_dir().join(format!("slides-avisos-video-{}.avi", std::process::id()));
-        std::fs::write(&path, b"test video").unwrap();
-
-        assert!(video_file_url(&path).is_err());
-        let _ = std::fs::remove_file(path);
-    }
-
-    #[test]
-    fn html_attribute_escaping_prevents_markup_injection() {
-        assert_eq!(
-            escape_html_attribute("x'\"&<>"),
-            "x&#39;&quot;&amp;&lt;&gt;"
-        );
     }
 }

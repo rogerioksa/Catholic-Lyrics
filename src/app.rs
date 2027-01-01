@@ -268,13 +268,7 @@ pub struct CatholicLyricsApp {
     pub avisos: crate::avisos::AvisosDeck,
     pub avisos_path: PathBuf,
     pub avisos_selected: Option<usize>,
-    pub youtube_input: String,
     pub avisos_player: crate::avisos::AvisosPlayer,
-    /// Instância WebView do viewport raiz para reprodução integrada.
-    pub avisos_webview: Option<egui_webview::WebViewInstance>,
-    pub avisos_embedded_views: Option<eframe::EmbeddedViews>,
-    pub avisos_webview_error: Option<String>,
-    pub avisos_webview_item: Option<String>,
     pub avisos_stage_configured: bool,
     /// Preferências persistentes dos módulos Sorteio e Bingo.
     pub modulos: crate::sorteio::ModulosConfig,
@@ -431,7 +425,6 @@ impl CatholicLyricsApp {
             Ok(config) => (config, None),
             Err(error) => (crate::sorteio::ModulosConfig::default(), Some(error)),
         };
-        let avisos_embedded_views = Some(cc.embedded_views().clone());
         let library_kinds_path = crate::library::default_library_kinds_path();
         let (library_kinds, library_kinds_error) =
             match crate::library::LibraryKindsConfig::load(&library_kinds_path) {
@@ -507,12 +500,7 @@ impl CatholicLyricsApp {
             avisos,
             avisos_path,
             avisos_selected: None,
-            youtube_input: String::new(),
             avisos_player: crate::avisos::AvisosPlayer::default(),
-            avisos_webview: None,
-            avisos_embedded_views,
-            avisos_webview_error: None,
-            avisos_webview_item: None,
             avisos_stage_configured: false,
             modulos,
             modulos_path,
@@ -834,7 +822,6 @@ impl CatholicLyricsApp {
         }
         self.avisos.normalize_clock_images();
         self.avisos_isolated = isolated;
-        self.avisos_webview_item = None;
         self.avisos_stage_configured = false;
         self.editor_tab = EditorTab::Avisos;
         if espera {
@@ -931,7 +918,6 @@ impl CatholicLyricsApp {
     /// Sem itens, o palco abre em tela branca (conteúdo opcional).
     pub fn start_avisos(&mut self) {
         self.avisos_player = crate::avisos::AvisosPlayer::new(self.avisos.items.len());
-        self.avisos_webview_item = None;
         self.avisos_isolated = false;
         self.editor_tab = EditorTab::Avisos;
         self.mode = Mode::Avisos;
@@ -963,7 +949,6 @@ impl CatholicLyricsApp {
 
     pub fn exit_avisos(&mut self) {
         self.avisos_stage_configured = false;
-        self.avisos_webview_item = None;
         self.mode = Mode::Editor;
     }
 
@@ -2795,12 +2780,6 @@ impl eframe::App for CatholicLyricsApp {
         self.show_toast(&ctx);
     }
 
-    fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
-        if let Some(webview) = &mut self.avisos_webview {
-            webview.place(ctx, &output.platform_output.embedded_views);
-        }
-    }
-
     fn on_exit(&mut self) {
         if let Some(path) = self.instance_role_file.take() {
             crate::instances::unregister_instance(&path);
@@ -3098,12 +3077,7 @@ pub(crate) mod tests {
             avisos: crate::avisos::AvisosDeck::default(),
             avisos_path: PathBuf::from("avisos-test.json"),
             avisos_selected: None,
-            youtube_input: String::new(),
             avisos_player: crate::avisos::AvisosPlayer::default(),
-            avisos_webview: None,
-            avisos_embedded_views: None,
-            avisos_webview_error: None,
-            avisos_webview_item: None,
             avisos_stage_configured: false,
             modulos: crate::sorteio::ModulosConfig::default(),
             modulos_path: PathBuf::from("modulos-test.json"),
