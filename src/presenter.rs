@@ -64,9 +64,9 @@ pub fn show_presenter(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     }
 }
 
-/// Hora local atual como `HH:MM` (relógio no topo da tela do apresentador).
+/// Hora local atual como `HH:MM:SS` (relógio no topo da tela do apresentador).
 #[cfg(windows)]
-pub(crate) fn local_clock_hhmm() -> String {
+pub(crate) fn local_clock_hms() -> String {
     #[repr(C)]
     struct Systemtime {
         year: u16,
@@ -92,17 +92,22 @@ pub(crate) fn local_clock_hhmm() -> String {
         milliseconds: 0,
     };
     unsafe { GetLocalTime(&mut st) };
-    format!("{:02}:{:02}", st.hour, st.minute)
+    format!("{:02}:{:02}:{:02}", st.hour, st.minute, st.second)
 }
 
-/// Hora atual como `HH:MM` em UTC (fora do Windows).
+/// Hora atual como `HH:MM:SS` em UTC (fora do Windows).
 #[cfg(not(windows))]
-pub(crate) fn local_clock_hhmm() -> String {
+pub(crate) fn local_clock_hms() -> String {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() % 86_400)
         .unwrap_or(0);
-    format!("{:02}:{:02}", secs / 3600, (secs % 3600) / 60)
+    format!(
+        "{:02}:{:02}:{:02}",
+        secs / 3600,
+        (secs % 3600) / 60,
+        secs % 60
+    )
 }
 
 /// Data/hora local como `dd/mm/aaaa hh:mm` (histórico de apresentações).
@@ -911,7 +916,7 @@ fn main_panel(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                 }
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(local_clock_hhmm()).size(20.0).color(FG_DIM));
+                    ui.label(RichText::new(local_clock_hms()).size(20.0).color(FG_DIM));
                     if app.presenter_priority {
                         ui.label(
                             RichText::new("Apresentação imediata (prioridade)")

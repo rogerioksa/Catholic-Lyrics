@@ -602,9 +602,9 @@ fn draw_clock_overlay(ui: &mut egui::Ui, deck: &AvisosDeck) {
         return;
     }
     let rect = ui.max_rect();
-    let clock = crate::presenter::local_clock_hhmm();
+    let clock = crate::presenter::local_clock_hms();
     let font_size = (deck.clock_font_size as f32).clamp(18.0, 240.0);
-    let box_size = vec2(font_size * 2.9, font_size * 1.25);
+    let box_size = vec2(font_size * 4.6, font_size * 1.25);
     let margin = font_size * 0.35;
     let origin = match deck.clock_position {
         ClockPosition::BottomRight => pos2(
@@ -776,7 +776,7 @@ fn show_controls(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) -
                             "Slide {} de {} · {} (relógio)",
                             index + 1,
                             total,
-                            crate::presenter::local_clock_hhmm()
+                            crate::presenter::local_clock_hms()
                         ));
                     }
                     ui.horizontal(|ui| {
