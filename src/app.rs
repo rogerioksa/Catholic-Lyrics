@@ -173,6 +173,13 @@ pub struct CatholicLyricsApp {
         Option<std::sync::mpsc::Receiver<Result<crate::lyrics_import::FetchedLyrics, String>>>,
     /// Se há uma busca de letra por link em andamento.
     pub lyrics_fetching: bool,
+    /// Verificação de atualização em andamento (resultado chega por este canal).
+    pub update_check_rx:
+        Option<std::sync::mpsc::Receiver<Result<Option<crate::updater::UpdateInfo>, String>>>,
+    /// Download da atualização em andamento (resultado: caminho + é instalador).
+    pub update_download_rx: Option<std::sync::mpsc::Receiver<Result<(PathBuf, bool), String>>>,
+    /// Nova versão encontrada no GitHub, aguardando ação do usuário.
+    pub available_update: Option<crate::updater::UpdateInfo>,
     /// Letra baixada aguardando confirmação do usuário.
     pub pending_lyrics: Option<PendingLyricsImport>,
     /// Papel desta instância (editor ou apresentador isolado).
@@ -445,6 +452,9 @@ impl CatholicLyricsApp {
             selection_anchor: 0,
             library_export: None,
             lyrics_fetch_rx: None,
+            update_check_rx: None,
+            update_download_rx: None,
+            available_update: None,
             lyrics_fetching: false,
             pending_lyrics: None,
             app_role: if start_presenting {
@@ -530,6 +540,9 @@ impl CatholicLyricsApp {
         if start_presenting {
             app.selected_slide = start_slide.min(app.presentation.slides.len().saturating_sub(1));
             app.enter_presenter();
+        } else {
+            // Editor: verifica em segundo plano se há versão nova no GitHub.
+            app.check_for_updates();
         }
         app
     }
@@ -2456,6 +2469,89 @@ impl CatholicLyricsApp {
         }
     }
 
+    /// Verifica em segundo plano se há versão mais nova no GitHub Releases.
+    pub fn check_for_updates(&mut self) {
+        if self.update_check_rx.is_some() || self.update_download_rx.is_some() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(crate::updater::check_latest());
+        });
+        self.update_check_rx = Some(rx);
+    }
+
+    /// Baixa a atualização disponível (instalador ou executável) em segundo plano.
+    pub fn start_update_download(&mut self) {
+        let Some(info) = self.available_update.clone() else {
+            return;
+        };
+        if self.update_download_rx.is_some() {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(crate::updater::download_update(&info));
+        });
+        self.update_download_rx = Some(rx);
+    }
+
+    /// Recebe os resultados da verificação/download de atualização.
+    pub fn poll_updates(&mut self) {
+        use std::sync::mpsc::TryRecvError;
+        if let Some(rx) = self.update_check_rx.as_ref() {
+            match rx.try_recv() {
+                Ok(Ok(Some(info))) => {
+                    self.update_check_rx = None;
+                    self.available_update = Some(info.clone());
+                    self.toast(
+                        format!(
+                            "Nova versão {} do Catholic Lyrics disponível (veja em Configurações).",
+                            info.version
+                        ),
+                        false,
+                    );
+                }
+                Ok(Ok(None)) => {
+                    self.update_check_rx = None;
+                }
+                Ok(Err(err)) => {
+                    self.update_check_rx = None;
+                    self.toast(err, true);
+                }
+                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Disconnected) => {
+                    self.update_check_rx = None;
+                }
+            }
+        }
+        let mut downloaded: Option<Result<(PathBuf, bool), String>> = None;
+        if let Some(rx) = self.update_download_rx.as_ref() {
+            match rx.try_recv() {
+                Ok(result) => {
+                    self.update_download_rx = None;
+                    downloaded = Some(result);
+                }
+                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Disconnected) => {
+                    self.update_download_rx = None;
+                    self.toast("O download da atualização foi interrompido.", true);
+                }
+            }
+        }
+        if let Some(result) = downloaded {
+            match result {
+                Ok((path, is_installer)) => {
+                    if let Err(err) = crate::updater::launch_update_and_exit(&path, is_installer) {
+                        self.toast(err, true);
+                    }
+                    // No Windows, launch_update_and_exit encerra o aplicativo.
+                }
+                Err(err) => self.toast(err, true),
+            }
+        }
+    }
+
     /// Aplica a letra confirmada no item: título, conteúdo e
     /// Fonte/artista combinados como "URL · Artista".
     pub fn apply_pending_lyrics(&mut self) {
@@ -3030,6 +3126,9 @@ pub(crate) mod tests {
             selection_anchor: 0,
             library_export: None,
             lyrics_fetch_rx: None,
+            update_check_rx: None,
+            update_download_rx: None,
+            available_update: None,
             lyrics_fetching: false,
             pending_lyrics: None,
             app_role: crate::instances::AppRole::Editor,

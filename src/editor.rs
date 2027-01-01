@@ -42,6 +42,7 @@ pub fn show_issue(ui: &mut egui::Ui, issue: &ValidationIssue) {
 pub fn show_editor(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     handle_shortcuts(app, ui.ctx());
     app.poll_lyrics_fetch();
+    app.poll_updates();
     top_bar(app, ui);
 
     match app.editor_tab {
@@ -1757,6 +1758,49 @@ fn tab_configuracoes(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                 ui.heading("Configurações");
                 ui.weak("Gerencie a pasta e os tipos da biblioteca e os backups dos dados do Catholic Lyrics.");
                 ui.add_space(12.0);
+
+                ui.group(|ui| {
+                    ui.label(RichText::new("Atualizações").strong());
+                    ui.weak(
+                        "O aplicativo verifica automaticamente, ao abrir, se há versão mais nova no GitHub. A atualização baixa o instalador da release e o silent aplica, reiniciando o aplicativo.",
+                    );
+                    ui.add_space(4.0);
+                    ui.label(format!(
+                        "Versão atual: {}",
+                        env!("CARGO_PKG_VERSION")
+                    ));
+                    let checking = app.update_check_rx.is_some();
+                    let downloading = app.update_download_rx.is_some();
+                    if checking {
+                        ui.label("Verificando atualizações…");
+                    } else if downloading {
+                        ui.label("Baixando atualização…");
+                    } else if let Some(info) = &app.available_update {
+                        ui.colored_label(
+                            ACCENT,
+                            format!("Nova versão {} disponível.", info.version),
+                        );
+                    } else {
+                        ui.weak("Nenhuma atualização pendente.");
+                    }
+                    ui.add_space(4.0);
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .add_enabled(!checking && !downloading, egui::Button::new("Verificar atualizações"))
+                            .clicked()
+                        {
+                            app.check_for_updates();
+                        }
+                        if app.available_update.is_some()
+                            && ui
+                                .add_enabled(!downloading, egui::Button::new("Baixar e atualizar agora"))
+                                .clicked()
+                        {
+                            app.start_update_download();
+                        }
+                    });
+                });
+                ui.add_space(18.0);
 
                 ui.group(|ui| {
                     ui.label(RichText::new("Pasta da biblioteca").strong());

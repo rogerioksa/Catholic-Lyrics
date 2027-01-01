@@ -1,6 +1,6 @@
 [package]
 name = "catholic-lyrics"
-version = "1.0.9"
+version = "1.0.10"
 edition = "2024"
 description = "Catholic Lyrics - criação e projeção de letras e apresentações para celebrações."
 license = "MIT"

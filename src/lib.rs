@@ -33,4 +33,5 @@ pub mod render;
 pub mod sorteio;
 pub mod storage;
 pub mod theme;
+pub mod updater;
 pub mod usage;

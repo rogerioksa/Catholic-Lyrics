@@ -132,6 +132,9 @@ gh release create v<versão> dist\Catholic-Lyrics-Setup-<versão>.exe --title "C
   nenhum conteúdo inserido, a exibição abre em **tela branca**.
 
 **Arquivos**
+- **Atualização automática via GitHub Releases**: ao abrir, o app verifica se há versão mais
+  nova; havendo, avisa e permite baixar e aplicar o instalador (ou o executável) em um clique
+  (aba **Configurações → Atualizações**) — o aplicativo fecha, atualiza e reabre sozinho.
 - Apresentações em JSON legível (`schema: 1`), com valores padrão para campos omitidos.
 - Na primeira execução, cria `biblioteca/` (músicas, orações, preces, avisos e módulos) e `missas/`, além de `historico.json`; arquivos existentes nunca são substituídos.
 - **Importação do PowerPoint**: `.pptx` lido nativamente (texto de cada slide, tabelas e notas); `.ppt` (formato antigo) convertido automaticamente via Microsoft PowerPoint (Windows) ou LibreOffice. Slides sem texto (só imagens/objetos) são ignorados e relatados. Os slides importados já são classificados nas seções da estrutura escolhida.
@@ -630,6 +633,7 @@ src/
 ├── editor.rs         Interface do editor (barra, abas, lista de slides, modais, ajuda)
 ├── presenter.rs      Interface do modo apresentador (barra de controle, painéis, janela de
 │                      exibição em segundo monitor, grade de slides)
+├── updater.rs         Atualização automática via GitHub Releases (verificar, baixar, instalar)
 ├── avisos.rs          Avisos (texto/imagem) e apresentação de espera com
 │                      relógio configurável; palco em janela separada, console na aba Avisos
 ├── library.rs         Biblioteca local (músicas, orações, preces) e tipos personalizados
@@ -661,7 +665,7 @@ cargo test
 cargo clippy --all-targets
 ```
 
-A suíte tem **188 testes** cobrindo:
+A suíte tem **190 testes** cobrindo:
 - `model`: validação (erros e avisos), round-trip JSON, valores padrão, operações na lista de slides,
   normalização de texto, classificação por palavras-chave (4 seções, sem falsos positivos para
   “Santo Expedito”/“Bom Pastor”), presets Padrão/Alternativo/Completo, herança de seção, regra do
