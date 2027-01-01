@@ -18,6 +18,11 @@ USO:
                                                e salva em JSON (padrão: mesmo nome, extensão .json)
     catholic-lyrics estrutura ARQUIVO.json [padrao|alternativo|completo] [SAIDA.json]
                                                Reclassifica os slides nas seções da estrutura escolhida
+    catholic-lyrics espera [AVISOS.json] [--isolado]
+                                               Abre a apresentação de espera (imagem + relógio) em processo separado
+                                               (tela branca se não houver conteúdo; --isolado fecha o processo ao sair)
+    catholic-lyrics avisos [AVISOS.json] [--isolado]
+                                               Abre os avisos em processo separado (tela branca se a lista estiver vazia)
     catholic-lyrics exemplo [ARQUIVO.json]    Salva o modelo demonstrativo (padrão: exemplo.json) e sai
     catholic-lyrics --help | -h               Mostra esta ajuda
     catholic-lyrics --version | -V            Mostra a versão
@@ -63,6 +68,15 @@ pub enum Command {
         origem: Option<PathBuf>,
         /// Slide inicial (0 = primeiro).
         slide: usize,
+    },
+    /// Abre avisos ou a apresentação de espera em processo separado.
+    Waiting {
+        /// `true` = apresentação de espera (imagem + relógio); `false` = avisos.
+        espera: bool,
+        /// Arquivo `avisos.json` (padrão: o da biblioteca; snapshots temporários são apagados após a leitura).
+        path: Option<PathBuf>,
+        /// Ao sair (Esc), fecha o processo.
+        isolated: bool,
     },
     /// Gera um arquivo com o modelo demonstrativo.
     Example { path: PathBuf },
@@ -146,6 +160,30 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
                 priority,
                 origem,
                 slide,
+            })
+        }
+        "espera" | "aguardo" | "avisos" => {
+            let espera = first != "avisos";
+            let mut path: Option<PathBuf> = None;
+            let mut isolated = false;
+            for arg in &args[1..] {
+                match arg.as_str() {
+                    "--isolado" | "--isolated" => isolated = true,
+                    other if other.starts_with('-') => {
+                        return Err(format!("opção desconhecida: {other}"));
+                    }
+                    other => {
+                        if path.is_some() {
+                            return Err(format!("argumento inesperado: {other}"));
+                        }
+                        path = Some(PathBuf::from(other));
+                    }
+                }
+            }
+            Ok(Command::Waiting {
+                espera,
+                path,
+                isolated,
             })
         }
         "exemplo" | "modelo" => {
@@ -305,6 +343,28 @@ mod tests {
         assert!(parse(&args(&["apresentar", "--slide", "abc"])).is_err());
         assert!(parse(&args(&["apresentar", "--desconhecido"])).is_err());
         assert!(parse(&args(&["apresentar", "a.json", "b.json"])).is_err());
+    }
+
+    #[test]
+    fn waiting_commands() {
+        assert_eq!(
+            parse(&args(&["espera"])),
+            Ok(Command::Waiting {
+                espera: true,
+                path: None,
+                isolated: false
+            })
+        );
+        assert_eq!(
+            parse(&args(&["avisos", "--isolado", "avisos.json"])),
+            Ok(Command::Waiting {
+                espera: false,
+                path: Some(PathBuf::from("avisos.json")),
+                isolated: true
+            })
+        );
+        assert!(parse(&args(&["espera", "--desconhecido"])).is_err());
+        assert!(parse(&args(&["avisos", "a.json", "b.json"])).is_err());
     }
 
     #[test]

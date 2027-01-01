@@ -267,9 +267,17 @@ enum IconKind {
 
 /// Botão só com ícone, desenhado com formas do painter. Devolve `true` se clicado.
 fn icon_button(ui: &mut egui::Ui, kind: IconKind, tip: &str) -> bool {
+    icon_button_stateful(ui, kind, tip, false)
+}
+
+/// Variante com estado ativo visível (ex.: tela preta ligada).
+fn icon_button_stateful(ui: &mut egui::Ui, kind: IconKind, tip: &str, active: bool) -> bool {
     let (rect, response) = ui.allocate_exact_size(vec2(30.0, 30.0), egui::Sense::click());
     let painter = ui.painter_at(rect);
-    if response.hovered() {
+    if active {
+        painter.rect_filled(rect, 6.0, ACCENT_DARK);
+        painter.rect_stroke(rect, 6.0, Stroke::new(1.0, ACCENT), StrokeKind::Inside);
+    } else if response.hovered() {
         painter.rect_filled(rect, 6.0, Color32::from_gray(55));
     }
     let c = rect.center();
@@ -491,7 +499,7 @@ fn right_panel(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                             // Clique no próximo slide avança para ele.
                             let response = ui.interact(
                                 next_rect,
-                                ui.id().with("next_slide_click"),
+                                ui.scope_id().with("next_slide_click"),
                                 egui::Sense::click(),
                             );
                             if response.hovered() {
@@ -559,6 +567,9 @@ fn bottom_bar(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                         app.presenter.slide_grid_open = !app.presenter.slide_grid_open;
                     }
                     let pending = app.presenter.has_pending_changes(&app.presentation);
+                    if pending {
+                        ui.colored_label(WARNING_COLOR, "Alterações pendentes");
+                    }
                     let refresh_clicked = pending
                         && icon_button(
                             ui,
@@ -568,11 +579,13 @@ fn bottom_bar(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                     if refresh_clicked {
                         app.presenter.refresh_active(&app.presentation);
                     }
-                    if icon_button(
-                        ui,
-                        IconKind::Blackout,
-                        "Tela preta (B ou .) / mostrar slide",
-                    ) {
+                    let blackout_active = app.presenter.blackout;
+                    let blackout_tip = if blackout_active {
+                        "Tela preta ATIVA (B ou .) — clique para mostrar o slide"
+                    } else {
+                        "Tela preta (B ou .) / mostrar slide"
+                    };
+                    if icon_button_stateful(ui, IconKind::Blackout, blackout_tip, blackout_active) {
                         app.presenter.toggle_blackout();
                     }
                 });
@@ -653,7 +666,7 @@ fn grid_panel(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
             let viewport_h = ui.available_height();
             // Deslocamento da rolagem no frame anterior (para só decodificar
             // as miniaturas próximas da viewport).
-            let scroll_id = ui.id().with("grid_scroll_y");
+            let scroll_id = ui.scope_id().with("grid_scroll_y");
             let scroll_y = ui
                 .ctx()
                 .data(|d| d.get_temp::<f32>(scroll_id))
@@ -742,7 +755,7 @@ fn grid_panel(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
 
                                 let response = ui.interact(
                                     thumb,
-                                    ui.id().with(("grid_thumb", index)),
+                                    ui.scope_id().with(("grid_thumb", index)),
                                     egui::Sense::click(),
                                 );
                                 if response.clicked() {
@@ -766,8 +779,9 @@ fn grid_panel(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                     });
                     ui.add_space(14.0);
                 });
-            ui.ctx()
-                .data_mut(|d| d.insert_temp(scroll_id, output.state.offset().y));
+            ui.ctx().data_mut(|d| {
+                d.insert_temp(scroll_id, output.state.clamped_offset().y);
+            });
 
             if let Some(index) = jump {
                 app.presenter.go_to(&app.presentation, index);
@@ -808,6 +822,45 @@ fn main_panel(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                 }
 
                 ui.separator();
+                ui.add_space(6.0);
+                ui.label(RichText::new("Exibição:").color(FG_DIM));
+                let current_monitor = app.presenter.stage_monitor;
+                let monitor_label = match current_monitor {
+                    Some(0) => "Monitor 1 (tela cheia)".to_string(),
+                    Some(1) => "Monitor 2 (tela cheia)".to_string(),
+                    Some(m) => format!("Monitor {} (tela cheia)", m + 1),
+                    None => "Janela flutuante".to_string(),
+                };
+                egui::ComboBox::from_id_salt("presenter_monitor_select")
+                    .selected_text(monitor_label)
+                    .width(190.0)
+                    .show_ui(ui, |ui| {
+                        if ui
+                            .selectable_label(current_monitor == Some(0), "Monitor 1 (tela cheia)")
+                            .clicked()
+                        {
+                            app.presenter.set_stage_monitor(Some(0));
+                        }
+                        if ui
+                            .selectable_label(current_monitor == Some(1), "Monitor 2 (tela cheia)")
+                            .clicked()
+                        {
+                            app.presenter.set_stage_monitor(Some(1));
+                        }
+                        if ui
+                            .selectable_label(current_monitor == Some(2), "Monitor 3 (tela cheia)")
+                            .clicked()
+                        {
+                            app.presenter.set_stage_monitor(Some(2));
+                        }
+                        if ui
+                            .selectable_label(current_monitor.is_none(), "Janela flutuante")
+                            .clicked()
+                        {
+                            app.presenter.set_stage_monitor(None);
+                        }
+                    });
+                ui.add_space(10.0);
 
                 // Seletor de arquivo: troca a missa exibida por outra gerada na montagem.
                 let current_label = {
@@ -859,7 +912,6 @@ fn main_panel(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(RichText::new(local_clock_hhmm()).size(20.0).color(FG_DIM));
-                    crate::editor::parallel_screens_badge(ui, app.parallel_screens);
                     if app.presenter_priority {
                         ui.label(
                             RichText::new("Apresentação imediata (prioridade)")
@@ -898,7 +950,7 @@ fn main_panel(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                 // Clique no slide avança (como no PowerPoint).
                 let response = ui.interact(
                     outer,
-                    ui.id().with("presenter_main_click"),
+                    ui.scope_id().with("presenter_main_click"),
                     egui::Sense::click(),
                 );
                 if response.clicked() {

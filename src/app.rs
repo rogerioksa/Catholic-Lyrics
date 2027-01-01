@@ -188,6 +188,11 @@ pub struct CatholicLyricsApp {
     pub presenter_stage_focused: bool,
     /// Última abertura do apresentador em processo separado.
     pub last_presenter_launch: Option<PresenterLaunchInfo>,
+    /// Se este processo é só a exibição de avisos/espera (processo separado):
+    /// ao encerrar a exibição (Esc), o processo é fechado.
+    pub avisos_isolated: bool,
+    /// Última abertura de avisos/espera em processo separado (snapshot/args).
+    pub last_waiting_launch: Option<PresenterLaunchInfo>,
     /// Se os botões minimizar/maximizar/fechar da janela já foram removidos
     /// (durante o modo apresentador, substituídos pelo botão “Fechar janela”).
     pub presenter_titlebar_locked: bool,
@@ -463,6 +468,8 @@ impl CatholicLyricsApp {
             presenter_priority,
             presenter_stage_focused: false,
             last_presenter_launch: None,
+            avisos_isolated: false,
+            last_waiting_launch: None,
             presenter_titlebar_locked: false,
             presenter_titlebar_original_style: None,
             parallel_screens: 1,
@@ -702,29 +709,14 @@ impl CatholicLyricsApp {
             args: args.clone(),
         });
 
-        #[cfg(not(test))]
-        {
-            let exe =
-                std::env::current_exe().unwrap_or_else(|_| PathBuf::from("catholic-lyrics.exe"));
-            let mut cmd = std::process::Command::new(exe);
-            cmd.args(&args);
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                // Processo destacado: não herda o console nem morre com o editor.
-                const DETACHED_PROCESS: u32 = 0x0000_0008;
-                const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-                cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
-            }
-            if let Err(err) = cmd.spawn() {
-                let _ = std::fs::remove_file(&snapshot);
-                self.last_presenter_launch = None;
-                self.toast(
-                    format!("Não foi possível abrir o apresentador: {err}"),
-                    true,
-                );
-                return false;
-            }
+        if let Err(err) = Self::spawn_detached(&args) {
+            let _ = std::fs::remove_file(&snapshot);
+            self.last_presenter_launch = None;
+            self.toast(
+                format!("Não foi possível abrir o apresentador: {err}"),
+                true,
+            );
+            return false;
         }
 
         self.toast(
@@ -736,6 +728,122 @@ impl CatholicLyricsApp {
             false,
         );
         true
+    }
+
+    /// Inicia o mesmo executável destacado (sem console no Windows, para não
+    /// morrer junto com o editor). Em testes, não abre processo real.
+    fn spawn_detached(args: &[String]) -> Result<(), String> {
+        #[cfg(not(test))]
+        {
+            let exe =
+                std::env::current_exe().unwrap_or_else(|_| PathBuf::from("catholic-lyrics.exe"));
+            let mut cmd = std::process::Command::new(exe);
+            cmd.args(args);
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                // Processo destacado: não herda o console nem morre com o editor.
+                const DETACHED_PROCESS: u32 = 0x0000_0008;
+                const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+                cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+            }
+            cmd.spawn().map_err(|err| err.to_string())?;
+        }
+        #[cfg(test)]
+        let _ = args;
+        Ok(())
+    }
+
+    /// Grava um snapshot temporário do deck de avisos para o processo separado
+    /// de exibição (avisos/espera), sem tocar no `avisos.json` persistido.
+    pub fn write_avisos_snapshot(&self) -> Result<PathBuf, String> {
+        let dir = Self::presenter_snapshot_dir();
+        std::fs::create_dir_all(&dir).map_err(|err| {
+            format!(
+                "Não foi possível criar a pasta temporária dos avisos ({}): {err}",
+                dir.display()
+            )
+        })?;
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let path = dir.join(format!("avisos-{}-{stamp}.json", std::process::id()));
+        self.avisos.save(&path)?;
+        Ok(path)
+    }
+
+    /// Abre avisos ou a apresentação de espera em processo separado (mesmo
+    /// executável, subcomandos `avisos`/`espera`), passando um snapshot do
+    /// deck atual. Este processo permanece no editor, livre para manipular
+    /// arquivos enquanto a exibição roda no monitor de projeção.
+    pub fn launch_waiting_process(&mut self, espera: bool) -> bool {
+        let snapshot = match self.write_avisos_snapshot() {
+            Ok(path) => path,
+            Err(err) => {
+                self.toast(err, true);
+                return false;
+            }
+        };
+        let args: Vec<String> = vec![
+            if espera { "espera" } else { "avisos" }.to_string(),
+            "--isolado".to_string(),
+            snapshot.display().to_string(),
+        ];
+        self.last_waiting_launch = Some(PresenterLaunchInfo {
+            snapshot: snapshot.clone(),
+            immediate: false,
+            args: args.clone(),
+        });
+        if let Err(err) = Self::spawn_detached(&args) {
+            let _ = std::fs::remove_file(&snapshot);
+            self.last_waiting_launch = None;
+            self.toast(
+                format!("Não foi possível abrir a exibição em janela separada: {err}"),
+                true,
+            );
+            return false;
+        }
+        self.toast(
+            if espera {
+                "Apresentação de espera aberta em janela separada."
+            } else {
+                "Avisos abertos em janela separada."
+            },
+            false,
+        );
+        true
+    }
+
+    /// Entra no palco de avisos/espera neste processo (usado pelo processo
+    /// separado aberto com `espera`/`avisos`): carrega o deck do arquivo dado
+    /// (ou mantém o já carregado) e ativa o modo correspondente. Sem conteúdo,
+    /// o palco abre em tela branca.
+    pub fn enter_avisos_stage(&mut self, espera: bool, isolated: bool, path: Option<&Path>) {
+        if let Some(path) = path {
+            match crate::avisos::AvisosDeck::load(path) {
+                Ok(deck) => {
+                    self.avisos = deck;
+                    self.avisos_path = path.to_path_buf();
+                }
+                Err(err) => self.toast(err, true),
+            }
+            if Self::is_presenter_snapshot(path) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+        self.avisos.normalize_clock_images();
+        self.avisos_isolated = isolated;
+        self.avisos_webview_item = None;
+        self.avisos_stage_configured = false;
+        if espera {
+            self.clock_slide_index = 0;
+            self.clock_last_advance = None;
+            self.mode = Mode::ImagemRelogio;
+        } else {
+            self.avisos_player = crate::avisos::AvisosPlayer::new(self.avisos.items.len());
+            self.mode = Mode::Avisos;
+        }
     }
 
     /// Abre o apresentador em processo separado com a apresentação atual
@@ -816,30 +924,19 @@ impl CatholicLyricsApp {
         self.launch_presenter_process(&temp, true, None, 0)
     }
 
+    /// Abre os avisos em processo separado: este editor permanece livre para
+    /// manipular arquivos durante a exibição. Sem itens, o palco abre em
+    /// tela branca (conteúdo opcional).
     pub fn start_avisos(&mut self) {
-        if self.avisos.items.is_empty() {
-            self.toast("Cadastre pelo menos um aviso antes de apresentar.", true);
-            return;
-        }
-        self.avisos_player = crate::avisos::AvisosPlayer::new(self.avisos.items.len());
-        self.avisos_webview_item = None;
-        self.avisos_stage_configured = false;
-        self.mode = Mode::Avisos;
+        self.launch_waiting_process(false);
     }
 
     /// Inicia a apresentação de espera (Imagem + Relógio): várias imagens e/ou
-    /// um slide personalizado em sequência, com o relógio local por cima.
+    /// um slide personalizado em sequência; o relógio é opcional/configurável.
+    /// Sem nenhum conteúdo inserido, abre em tela branca.
     pub fn start_image_clock(&mut self) {
         self.avisos.normalize_clock_images();
         let slides = self.avisos.clock_slides();
-        if slides.is_empty() {
-            self.toast(
-                "Selecione ao menos uma imagem ou preencha o slide personalizado para a apresentação de espera.",
-                true,
-            );
-            self.editor_tab = EditorTab::Avisos;
-            return;
-        }
         for slide in &slides {
             if let crate::avisos::ClockSlide::Image(path) = slide
                 && !Path::new(path).is_file()
@@ -849,10 +946,9 @@ impl CatholicLyricsApp {
                 return;
             }
         }
-        self.clock_slide_index = 0;
-        self.clock_last_advance = None;
-        self.avisos_stage_configured = false;
-        self.mode = Mode::ImagemRelogio;
+        // Processo separado: o editor fica livre durante o aguardo. Sem
+        // conteúdo inserido, o palco abre em tela branca.
+        self.launch_waiting_process(true);
     }
 
     pub fn exit_avisos(&mut self) {
@@ -1872,6 +1968,13 @@ impl CatholicLyricsApp {
     ///
     /// Usado pelo seletor de arquivos da tela do apresentador.
     pub fn open_presentation_for_presenting(&mut self, path: &Path) {
+        if self.dirty {
+            self.toast(
+                "Salve ou descarte as alterações antes de trocar a apresentação durante a exibição.".to_string(),
+                true,
+            );
+            return;
+        }
         match storage::load_presentation(path) {
             Ok(presentation) => {
                 if presentation.slides.is_empty() {
@@ -2946,6 +3049,8 @@ pub(crate) mod tests {
             presenter_priority: false,
             presenter_stage_focused: false,
             last_presenter_launch: None,
+            avisos_isolated: false,
+            last_waiting_launch: None,
             presenter_titlebar_locked: false,
             presenter_titlebar_original_style: None,
             parallel_screens: 1,
@@ -3926,12 +4031,20 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn avisos_requires_items_and_starts_with_first_item() {
+    fn avisos_launch_separate_process_and_editor_stays_free() {
         let mut app = app_fixture();
 
+        // Sem itens: lança o processo de exibição mesmo assim (tela branca lá)
+        // e este processo permanece no editor.
         app.start_avisos();
         assert_eq!(app.mode, Mode::Editor);
-        assert!(app.toast.as_ref().is_some_and(|toast| toast.error));
+        let launch = app
+            .last_waiting_launch
+            .take()
+            .expect("deveria lançar os avisos em processo separado");
+        assert_eq!(launch.args[0], "avisos");
+        assert!(launch.args.iter().any(|arg| arg == "--isolado"));
+        let _ = std::fs::remove_file(&launch.snapshot);
 
         app.avisos.items = vec![
             crate::avisos::AvisoItem::text("Primeiro", "Texto 1"),
@@ -3939,16 +4052,29 @@ pub(crate) mod tests {
         ];
         app.start_avisos();
 
-        assert_eq!(app.mode, Mode::Avisos);
-        assert_eq!(app.avisos_player.index(), 0);
+        assert_eq!(app.mode, Mode::Editor);
+        let launch = app
+            .last_waiting_launch
+            .take()
+            .expect("deveria lançar os avisos em processo separado");
+        assert_eq!(launch.args[0], "avisos");
+        let _ = std::fs::remove_file(&launch.snapshot);
     }
 
     #[test]
-    fn image_clock_requires_existing_image_and_exit_returns_to_editor() {
+    fn image_clock_launch_separate_process_and_editor_stays_free() {
         let mut app = app_fixture();
+        // Sem imagens/slide personalizado: lança mesmo assim (tela branca no
+        // processo separado) e este processo permanece no editor.
         app.start_image_clock();
         assert_eq!(app.mode, Mode::Editor);
-        assert_eq!(app.editor_tab, EditorTab::Avisos);
+        let launch = app
+            .last_waiting_launch
+            .take()
+            .expect("deveria lançar a espera em processo separado");
+        assert_eq!(launch.args[0], "espera");
+        assert!(launch.args.iter().any(|arg| arg == "--isolado"));
+        let _ = std::fs::remove_file(&launch.snapshot);
 
         let path =
             std::env::temp_dir().join(format!("slides-clock-image-{}.png", std::process::id()));
@@ -3956,9 +4082,13 @@ pub(crate) mod tests {
         app.avisos.clock_image_path = Some(path.display().to_string());
 
         app.start_image_clock();
-        assert_eq!(app.mode, Mode::ImagemRelogio);
-        app.exit_avisos();
         assert_eq!(app.mode, Mode::Editor);
+        let launch = app
+            .last_waiting_launch
+            .take()
+            .expect("deveria lançar a espera em processo separado");
+        assert_eq!(launch.args[0], "espera");
+        let _ = std::fs::remove_file(&launch.snapshot);
         let _ = std::fs::remove_file(path);
     }
 

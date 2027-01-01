@@ -2,6 +2,10 @@
 
 ![Marca Catholic Lyrics](assets/brand/logo.png)
 
+[![Versão](https://img.shields.io/badge/versão-1.0.0-blue)](https://github.com/rogerioksa/Catholic-Lyrics/releases/latest)
+[![Download](https://img.shields.io/badge/download-instalador-green)](https://github.com/rogerioksa/Catholic-Lyrics/releases/latest)
+[![Licença](https://img.shields.io/badge/licença-MIT-lightgrey)](LICENSE)
+
 Aplicativo desktop em **Rust** para organizar letras católicas e **construir e exibir apresentações**, com editor visual,
 modo apresentador em **dois monitores**, slides de **seleção de alternativas** (como o
 “Mistério da Fé” em uma missa), **seções da celebração** (Ritos Iniciais · Liturgia da Palavra ·
@@ -15,38 +19,28 @@ Construído com [`eframe`/`egui`](https://github.com/emilk/egui) 0.38 (renderiza
 
 ## Prévia
 
-| Editor | Modo apresentador (janela de controle) |
+| Editor — Principal | Editor — Montagem (playlist + prévia do slide) |
 |---|---|
-| ![Editor](docs/screenshots/editor.png) | ![Controle do apresentador](docs/screenshots/apresentador-controle.png) |
+| ![Editor](docs/screenshots/editor.png) | ![Montagem](docs/screenshots/secoes-editor.png) |
 
-| Exibição em tela cheia (Monitor 2) | Slide de seleção — alternativa escolhida |
+| Modo apresentador — janela de controle | Exibição em tela cheia (tema Missal) |
 |---|---|
-| ![Exibição](docs/screenshots/apresentador-exibicao.png) | ![Seleção de alternativa](docs/screenshots/exibicao-selecao.png) |
+| ![Controle do apresentador](docs/screenshots/apresentador-controle.png) | ![Exibição](docs/screenshots/apresentador-exibicao.png) |
 
-Exemplo real importado do PowerPoint (`.ppt` → 85 slides):
+| Avisos e apresentação de espera (relógio configurável) |
+|---|
+| ![Avisos e espera](docs/screenshots/avisos.png) |
 
-| Editor com a missa importada | Exibição — slide de abertura |
-|---|---|
-| ![Editor com importação](docs/screenshots/importacao-editor.png) | ![Capa importada](docs/screenshots/importacao-capa.png) |
-
-| Exibição — “Mistério da Fé” | Controle (slide 22 de 85) |
-|---|---|
-| ![Mistério da Fé importado](docs/screenshots/importacao-exibicao.png) | ![Controle com importação](docs/screenshots/importacao-controle.png) |
-
-Seções da celebração (estrutura **Padrão**: Ritos Iniciais · Liturgia Eucarística · Ritos Finais):
-
-| Editor — lista agrupada por seção e seletor de estrutura | Controle com a seção do slide atual |
-|---|---|
-| ![Editor com seções](docs/screenshots/secoes-editor.png) | ![Controle com seção](docs/screenshots/secoes-controle.png) |
-
-Capturas reais da aplicação em execução (build release, Windows 11, dois monitores).
-A exportação HTML do modelo demonstrativo está em [`exemplos/modelo.html`](exemplos/modelo.html)
-e pode ser aberta diretamente no navegador.
+Capturas reais da aplicação em execução (build release, Windows, 31/12/2026), incluindo o
+seletor de **Exibição** (monitor/janela) no painel do apresentador e a configuração do relógio
+da espera (posição, fonte e cor). A exportação HTML do modelo demonstrativo está em
+[`exemplos/modelo.html`](exemplos/modelo.html) e pode ser aberta diretamente no navegador.
 
 ---
 
 ## Índice
 
+- [Download e instalação](#download-e-instalação)
 - [Funcionalidades](#funcionalidades)
 - [Requisitos](#requisitos)
 - [Como compilar e executar](#como-compilar-e-executar)
@@ -63,6 +57,38 @@ e pode ser aberta diretamente no navegador.
 - [Arquitetura do código](#arquitetura-do-código)
 - [Testes](#testes)
 - [Observações e limitações](#observações-e-limitações)
+
+---
+
+## Download e instalação
+
+A versão atual é publicada como instalador nas
+[Releases do GitHub](https://github.com/rogerioksa/Catholic-Lyrics/releases/latest):
+
+1. Baixe `Catholic-Lyrics-Setup-<versão>.exe` (instalador Inno Setup, Windows 64 bits).
+2. Execute o instalador. Ele instala por usuário (sem pedir elevação), em
+   `%LOCALAPPDATA%\Programs\Catholic Lyrics`, com atalho no menu Iniciar (e opcionalmente na
+   área de trabalho).
+3. Para atualizar, baixe a nova versão e execute o instalador por cima; para remover, use
+   “Aplicativos” do Windows (desinstalador incluso).
+
+Também é possível baixar o executável avulso `catholic-lyrics.exe` da release e executá-lo
+diretamente, sem instalar (nesse caso, crie um atalho manualmente).
+
+### Versionamento
+
+A versão segue [SemVer](https://semver.org/lang/pt-BR/) (`MAJOR.MINOR.PATCH`) e é a mesma em
+`Cargo.toml` (`--version`), no instalador (`installer/CatholicLyrics.iss`) e na tag da release
+(`vX.Y.Z`). Para publicar uma nova versão:
+
+```powershell
+cargo build --release
+Copy-Item target\release\catholic-lyrics.exe dist\
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\CatholicLyrics.iss   # gera dist\Catholic-Lyrics-Setup-<versão>.exe
+git tag v<versão>
+git push origin main v<versão>
+gh release create v<versão> dist\Catholic-Lyrics-Setup-<versão>.exe --title "Catholic Lyrics <versão>" --notes "<notas da versão>"
+```
 
 ---
 
@@ -83,14 +109,27 @@ e pode ser aberta diretamente no navegador.
 
 **Modo apresentador**
 - Janela de controle no seu monitor (slide no ar, próximo slide, notas, cronômetro, edição ao vivo).
-- Janela de exibição separada, em **tela cheia sem bordas no monitor escolhido** (Monitor 1, 2 ou 3) ou como **janela flutuante**.
+- Janela de exibição separada, em **tela cheia sem bordas no monitor escolhido** — seletor
+  **Exibição** na barra do controle (Monitor 1, 2 ou 3, com o monitor atual visível) — ou como
+  **janela flutuante**.
 - Navegação por botões, teclado e **grade de slides** (ir direto a qualquer slide).
-- **Tela preta** (blackout) sem perder a posição.
+- **Tela preta** (blackout) sem perder a posição, com o botão mostrando o estado ativo.
 - Seção do slide atual exibida na barra e atalhos “Ir para a seção” no painel de controle.
-- **Edição ao vivo**: alterações não aparecem ao público até você clicar em **“Atualizar slide ativo”** (ou trocar de slide).
+- **Edição ao vivo**: alterações não aparecem ao público até você clicar em **“Atualizar slide ativo”** (ou trocar de slide); enquanto houver alteração fora do ar, a barra do controle mostra o aviso **“Alterações pendentes”**.
 - **Slides de seleção**: o operador clica na alternativa anunciada e o público passa a ver somente ela; é possível corrigir a escolha ou voltar a mostrar todas.
 - Cronômetro da apresentação.
 - Ao sair, o editor volta no slide que estava ativo.
+
+**Avisos e apresentação de espera** (aba **Avisos**, menu **Festas**)
+- Sequência manual de avisos com **texto, imagem, vídeo local ou link do YouTube** — todos
+  opcionais: nada precisa ser inserido.
+- **Apresentação de espera** (antes da celebração): várias imagens e/ou um slide personalizado
+  (título + texto) em sequência, com troca automática configurável (segundos).
+- **Relógio opcional e configurável**: ligar/desligar, posição na tela (quatro cantos ou centro),
+  tamanho da fonte (px) e cor do texto.
+- Avisos e espera abrem em **processo separado** (janela de exibição própria): o editor continua
+  livre para manipular arquivos durante o aguardo; encerrar a exibição (Esc) fecha só aquele
+  processo. Sem nenhum conteúdo inserido, a exibição abre em **tela branca**.
 
 **Arquivos**
 - Apresentações em JSON legível (`schema: 1`), com valores padrão para campos omitidos.
@@ -137,15 +176,20 @@ O binário gerado é `target/release/catholic-lyrics.exe` (Windows) ou `target/r
 ```
 USO:
     catholic-lyrics [ARQUIVO.json]            Abre o editor (com a apresentação do arquivo, se informado)
-    catholic-lyrics apresentar [ARQUIVO.json] Abre direto no modo apresentador
+    catholic-lyrics apresentar [ARQUIVO.json] [--isolado] [--prioridade] [--origem ARQUIVO.json] [--slide N]
+                                               Abre direto no modo apresentador
+                                               (--isolado fecha o processo ao sair; --prioridade mantém o palco no topo)
+    catholic-lyrics espera [AVISOS.json] [--isolado]
+                                               Apresentação de espera (imagem + relógio) em processo separado
+                                               (tela branca se não houver conteúdo)
+    catholic-lyrics avisos [AVISOS.json] [--isolado]
+                                               Avisos em processo separado (tela branca se a lista estiver vazia)
     catholic-lyrics importar ARQUIVO.pptx [SAIDA.json] [--estrutura padrao|alternativo|completo]
                                                Importa uma apresentação do PowerPoint (.pptx ou .ppt)
                                                e salva em JSON (padrão: mesmo nome, extensão .json)
     catholic-lyrics estrutura ARQUIVO.json [padrao|alternativo|completo] [SAIDA.json]
                                                Reclassifica os slides nas seções da estrutura escolhida
     catholic-lyrics exemplo [ARQUIVO.json]    Salva o modelo demonstrativo (padrão: exemplo.json) e sai
-    catholic-lyrics exportar-html ARQUIVO.json [SAIDA.html]
-                                               Exporta a apresentação como página HTML e sai
     catholic-lyrics --help | -h               Mostra esta ajuda
     catholic-lyrics --version | -V            Mostra a versão
 
@@ -177,11 +221,9 @@ Exemplos:
 # Reclassifica um JSON existente usando outra estrutura
 .\target\release\catholic-lyrics.exe estrutura exemplos\4-domingo-da-pascoa-2026.json completo outro.json
 
-# Gera o HTML com o mesmo nome base
-.\target\release\catholic-lyrics.exe exportar-html exemplos\modelo.json
-
-# Gera o HTML com nome explícito
-.\target\release\catholic-lyrics.exe exportar-html exemplos\modelo.json saida\apresentacao.html
+# Apresentação de espera / avisos em processo separado (editor continua livre)
+.\target\release\catholic-lyrics.exe espera --isolado
+.\target\release\catholic-lyrics.exe avisos --isolado
 ```
 
 No Windows o executável é compilado como aplicativo de interface gráfica
@@ -239,6 +281,10 @@ aberto pelo botão **Apresentar (F5)**, no topo).
   (letra/oracão; blocos separados por linha em branco viram slides ao inserir; o título do item aparece só no primeiro slide, sem marcação de quantidade; slides sem título ficam com o texto centralizado verticalmente), seguidos de fonte,
   tags e seção sugerida. O botão **Inserir na projeção** insere o item na apresentação. A seção
   sugerida escolhida aqui (ou na Montagem) define a seção dos slides quando o item é inserido.
+- **Avisos** (pelo menu **Festas**): sequência manual de avisos (texto, imagem, vídeo ou link do
+  YouTube — tudo opcional) e a **apresentação de espera** (imagens e/ou slide personalizado, com
+  relógio opcional/configurável). Ambos abrem a exibição em **processo separado**, deixando o
+  editor livre; sem conteúdo, a exibição abre em **tela branca**.
 - **Sobre:** informações do sistema — descrição, versão, código-fonte e dependências, mapa dos
   módulos em `src/`, arquivos gerados (`biblioteca.json`, `historico.json`, PNGs de slides) e
   comandos de compilação.

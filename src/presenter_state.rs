@@ -353,6 +353,15 @@ impl PresenterState {
         }
         self.stage_open = true;
     }
+
+    /// Define o destino da exibição: monitor específico ou janela flutuante.
+    pub fn set_stage_monitor(&mut self, monitor: Option<usize>) {
+        if let Some(m) = monitor {
+            self.last_monitor = m;
+        }
+        self.stage_monitor = monitor;
+        self.stage_open = true;
+    }
 }
 
 /// Limita `index` ao intervalo válido de uma lista com `len` itens.

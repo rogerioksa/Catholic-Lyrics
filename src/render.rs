@@ -751,8 +751,10 @@ pub fn draw_stage(
 
     if presenter.blackout {
         painter.rect_filled(rect, 0.0, Color32::BLACK);
+        // Em blackout, o alerta não aparece sobre a tela preta (evita vazar conteúdo).
     } else if let Some(tex) = load_slide_image(ui.ctx(), &presenter.active.image_path) {
         draw_image_slide(&painter, rect, &tex);
+        draw_alert_overlay(&painter, rect, presenter);
     } else {
         let palette = presentation.theme.palette();
         draw_slide(
@@ -769,9 +771,8 @@ pub fn draw_stage(
                 show_footer: true,
             },
         );
+        draw_alert_overlay(&painter, rect, presenter);
     }
-
-    draw_alert_overlay(&painter, rect, presenter);
 }
 
 /// Desenha o banner de alerta ao vivo por cima do slide (ou da tela preta),

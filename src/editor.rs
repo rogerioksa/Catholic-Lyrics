@@ -38,25 +38,6 @@ pub fn show_issue(ui: &mut egui::Ui, issue: &ValidationIssue) {
     );
 }
 
-/// Aviso compacto de quantas telas de apresentação do Catholic Lyrics estão
-/// abertas em paralelo (processos do apresentador, incluindo esta quando é o
-/// apresentador).
-pub fn parallel_screens_badge(ui: &mut egui::Ui, count: usize) {
-    let color = if count > 1 {
-        crate::editor::WARNING_COLOR
-    } else {
-        ui.visuals().weak_text_color()
-    };
-    let text = match count {
-        0 => "Nenhuma tela de apresentação aberta".to_string(),
-        1 => "1 tela de apresentação aberta".to_string(),
-        n => format!("{n} telas de apresentação abertas em paralelo"),
-    };
-    ui.colored_label(color, text).on_hover_text(
-        "Conta os apresentadores do Catholic Lyrics abertos em paralelo neste computador (incluindo esta janela quando ela é o apresentador). A apresentação imediata sempre tem prioridade na exibição.",
-    );
-}
-
 /// Desenha a interface completa do editor.
 pub fn show_editor(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     handle_shortcuts(app, ui.ctx());
@@ -80,13 +61,19 @@ pub fn show_editor(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
 }
 
 fn handle_shortcuts(app: &mut CatholicLyricsApp, ctx: &egui::Context) {
-    let (new, save_as, open, present) = ctx.input_mut(|input| {
+    // Evita disparar atalhos globais enquanto ha modais de confirmacao pendentes.
+    if app.pending_action.is_some() || app.pending_issues.is_some() || app.show_help {
+        return;
+    }
+    let (new, save, save_as, open, present) = ctx.input_mut(|input| {
         let save_as = input.consume_key(
             egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
             egui::Key::S,
         );
+        let save = !save_as && input.consume_key(egui::Modifiers::COMMAND, egui::Key::S);
         (
             input.consume_key(egui::Modifiers::COMMAND, egui::Key::N),
+            save,
             save_as,
             input.consume_key(egui::Modifiers::COMMAND, egui::Key::O),
             input.consume_key(egui::Modifiers::NONE, egui::Key::F5),
@@ -94,6 +81,9 @@ fn handle_shortcuts(app: &mut CatholicLyricsApp, ctx: &egui::Context) {
     });
     if new {
         app.request_new();
+    }
+    if save {
+        app.action_save();
     }
     if save_as {
         app.action_save_as();
@@ -228,7 +218,6 @@ fn top_bar(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                     ui.visuals().weak_text_color()
                 };
                 ui.colored_label(color, status);
-                parallel_screens_badge(ui, app.parallel_screens);
             });
         });
 
@@ -244,6 +233,10 @@ fn top_bar(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                     ui.separator();
                     if ui.button("Abrir… (Ctrl+O)").clicked() {
                         app.request_open();
+                        ui.close();
+                    }
+                    if ui.button("Salvar (Ctrl+S)").clicked() {
+                        app.action_save();
                         ui.close();
                     }
                     if ui.button("Salvar como… (Ctrl+Shift+S)").clicked() {
@@ -278,6 +271,13 @@ fn top_bar(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                         }
                     });
 
+                if ui
+                    .button("Salvar")
+                    .on_hover_text("Salva a apresentação atual (Ctrl+S)")
+                    .clicked()
+                {
+                    app.action_save();
+                }
                 if ui
                     .button("Salvar como missas…")
                     .on_hover_text(
@@ -1069,7 +1069,7 @@ fn tab_avisos(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
         ui.group(|ui| {
             ui.label(RichText::new("Apresentação de espera (Imagem + Relógio)").strong());
             ui.weak(
-                "Antes da celebração: exibe várias imagens e/ou um slide personalizado em sequência, com o relógio local por cima.",
+                "Antes da celebração: exibe várias imagens e/ou um slide personalizado em sequência; o relógio é opcional e configurável (posição, fonte e cor). Sem conteúdo, abre em tela branca.",
             );
             ui.add_space(4.0);
 
@@ -1146,31 +1146,70 @@ fn tab_avisos(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                     .changed();
                 ui.label("segundos");
             });
-            let can_start = !app.avisos.clock_slides().is_empty();
+            changed |= ui
+                .checkbox(&mut app.avisos.clock_enabled, "Exibir relógio")
+                .changed();
+            if app.avisos.clock_enabled {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Posição do relógio:");
+                    egui::ComboBox::from_id_salt("avisos_clock_position")
+                        .selected_text(app.avisos.clock_position.label())
+                        .show_ui(ui, |ui| {
+                            for position in crate::avisos::ClockPosition::ALL {
+                                if ui
+                                    .selectable_label(
+                                        app.avisos.clock_position == position,
+                                        position.label(),
+                                    )
+                                    .clicked()
+                                {
+                                    app.avisos.clock_position = position;
+                                    changed = true;
+                                }
+                            }
+                        });
+                    ui.label("Fonte (px):");
+                    changed |= ui
+                        .add(
+                            egui::DragValue::new(&mut app.avisos.clock_font_size)
+                                .range(18..=240),
+                        )
+                        .changed();
+                    ui.label("Cor:");
+                    changed |= ui
+                        .color_edit_button_srgb(&mut app.avisos.clock_color)
+                        .changed();
+                });
+            }
+            let slide_count = app.avisos.clock_slides().len();
             ui.add_space(4.0);
             if ui
-                .add_enabled(
-                    can_start,
-                    egui::Button::new(
-                        RichText::new("Exibir apresentação de espera").strong(),
-                    ),
-                )
-                .on_hover_text("Abre a apresentação de espera no monitor de projeção")
+                .button(RichText::new("Exibir apresentação de espera").strong())
+                .on_hover_text(if slide_count == 0 {
+                    "Sem conteúdo: abre a apresentação de espera em tela branca"
+                } else {
+                    "Abre a apresentação de espera no monitor de projeção"
+                })
                 .clicked()
             {
                 app.start_image_clock();
             }
             ui.weak(format!(
-                "{} slide(s) na sequência ({} imagem(ns) + slide personalizado).",
-                app.avisos.clock_slides().len(),
-                app.avisos.clock_images.len()
+                "{} slide(s) na sequência ({} imagem(ns) + slide personalizado){}.",
+                slide_count,
+                app.avisos.clock_images.len(),
+                if slide_count == 0 {
+                    " — sem conteúdo, abre em tela branca"
+                } else {
+                    ""
+                }
             ));
         });
         ui.add_space(8.0);
 
         if app.avisos.items.is_empty() {
             ui.centered_and_justified(|ui| {
-                ui.weak("Adicione textos, imagens ou vídeos. Os caminhos dos arquivos são mantidos como selecionados.");
+                ui.weak("Opcional: adicione textos, imagens, vídeos ou links do YouTube — ou apresente sem itens (tela branca). Os caminhos dos arquivos são mantidos como selecionados.");
             });
         } else {
             let selected = app
@@ -3586,6 +3625,7 @@ fn help_window(app: &mut CatholicLyricsApp, ctx: &egui::Context) {
             ui.heading("Atalhos no editor");
             ui.label("Ctrl+N — nova apresentação");
             ui.label("Ctrl+O — abrir apresentação");
+            ui.label("Ctrl+S — salvar");
             ui.label("Ctrl+Shift+S — salvar como");
             ui.label("F5 — iniciar o modo apresentador");
 
@@ -3601,7 +3641,7 @@ fn help_window(app: &mut CatholicLyricsApp, ctx: &egui::Context) {
             ui.add_space(8.0);
             ui.heading("Dois monitores");
             ui.label("Windows: pressione Windows + P e escolha “Estender” (não “Duplicar”).");
-            ui.label("No modo apresentador, escolha o monitor da exibição na barra de ferramentas.");
+            ui.label("No modo apresentador, escolha \"Exibição\" (Monitor 1/2/3 ou Janela flutuante) na barra superior do controle.");
             ui.label("A janela de controle continua visível no seu monitor, com o próximo slide e as notas.");
 
             ui.add_space(8.0);

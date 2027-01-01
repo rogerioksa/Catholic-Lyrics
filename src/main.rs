@@ -141,6 +141,19 @@ fn main() -> ExitCode {
                 ExitCode::from(2)
             }
         },
+        Ok(Command::Waiting {
+            espera,
+            path,
+            isolated,
+        }) => launch(
+            None,
+            PresenterLaunch {
+                isolated,
+                waiting_espera: Some(espera),
+                avisos_path: path,
+                ..Default::default()
+            },
+        ),
         Ok(Command::Edit { path }) => launch(path, PresenterLaunch::default()),
         Ok(Command::Present {
             path,
@@ -156,6 +169,8 @@ fn main() -> ExitCode {
                 priority,
                 origem,
                 slide,
+                waiting_espera: None,
+                avisos_path: None,
             },
         ),
         Err(message) => {
@@ -178,6 +193,11 @@ struct PresenterLaunch {
     origem: Option<PathBuf>,
     /// Slide inicial (0 = primeiro).
     slide: usize,
+    /// `Some(true)` = apresentação de espera; `Some(false)` = avisos;
+    /// `None` = fluxo normal (editor/apresentador).
+    waiting_espera: Option<bool>,
+    /// Arquivo `avisos.json` para o palco de espera/avisos (snapshot ou persistido).
+    avisos_path: Option<PathBuf>,
 }
 
 /// Abre a janela principal do Catholic Lyrics.
@@ -201,7 +221,9 @@ fn launch(path: Option<PathBuf>, presenter: PresenterLaunch) -> ExitCode {
         }
     };
 
+    let waiting_espera = presenter.waiting_espera;
     let (presentation, file_path) = match path {
+        _ if waiting_espera.is_some() => (Presentation::new_empty(), None),
         Some(path) => match storage::load_presentation(&path) {
             Ok(presentation) => {
                 // Snapshot temporário criado pelo editor para abrir o
@@ -243,10 +265,11 @@ fn launch(path: Option<PathBuf>, presenter: PresenterLaunch) -> ExitCode {
         .expect("O ícone de Catholic Lyrics precisa ser um PNG válido")
         .into_rgba8();
     let viewport = egui::ViewportBuilder::default()
-        .with_title(if start_presenting {
-            "Catholic Lyrics · Apresentador"
-        } else {
-            "Catholic Lyrics"
+        .with_title(match waiting_espera {
+            Some(true) => "Catholic Lyrics · Imagem e relógio",
+            Some(false) => "Catholic Lyrics · Avisos",
+            None if start_presenting => "Catholic Lyrics · Apresentador",
+            None => "Catholic Lyrics",
         })
         .with_icon(egui::IconData {
             width: app_icon.width(),
@@ -259,7 +282,7 @@ fn launch(path: Option<PathBuf>, presenter: PresenterLaunch) -> ExitCode {
         .with_min_inner_size([640.0, 480.0]);
     #[cfg(windows)]
     let viewport = viewport.with_transparent(true);
-    let viewport = if start_presenting {
+    let viewport = if start_presenting || waiting_espera.is_some() {
         viewport.with_maximized(true)
     } else {
         viewport
@@ -278,7 +301,7 @@ fn launch(path: Option<PathBuf>, presenter: PresenterLaunch) -> ExitCode {
         "Catholic Lyrics",
         options,
         Box::new(move |cc| {
-            Ok(Box::new(CatholicLyricsApp::new(
+            let mut app = CatholicLyricsApp::new(
                 cc,
                 presentation,
                 file_path,
@@ -286,7 +309,15 @@ fn launch(path: Option<PathBuf>, presenter: PresenterLaunch) -> ExitCode {
                 presenter.isolated,
                 presenter.priority,
                 presenter.slide,
-            )) as Box<dyn eframe::App>)
+            );
+            if let Some(espera) = presenter.waiting_espera {
+                app.enter_avisos_stage(
+                    espera,
+                    presenter.isolated,
+                    presenter.avisos_path.as_deref(),
+                );
+            }
+            Ok(Box::new(app) as Box<dyn eframe::App>)
         }),
     );
 

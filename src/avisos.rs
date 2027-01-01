@@ -50,6 +50,38 @@ impl AvisoItem {
     }
 }
 
+/// Posição do relógio sobre o conteúdo da apresentação de espera.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClockPosition {
+    #[default]
+    BottomRight,
+    BottomLeft,
+    TopRight,
+    TopLeft,
+    Center,
+}
+
+impl ClockPosition {
+    pub const ALL: [ClockPosition; 5] = [
+        ClockPosition::BottomRight,
+        ClockPosition::BottomLeft,
+        ClockPosition::TopRight,
+        ClockPosition::TopLeft,
+        ClockPosition::Center,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ClockPosition::BottomRight => "Inferior direito",
+            ClockPosition::BottomLeft => "Inferior esquerdo",
+            ClockPosition::TopRight => "Superior direito",
+            ClockPosition::TopLeft => "Superior esquerdo",
+            ClockPosition::Center => "Centro",
+        }
+    }
+}
+
 /// Lista persistida em `biblioteca/avisos.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -67,6 +99,14 @@ pub struct AvisosDeck {
     pub clock_auto_advance: bool,
     /// Intervalo (segundos) entre trocas automáticas.
     pub clock_interval_secs: u32,
+    /// Se o relógio é exibido sobre a apresentação de espera (opcional).
+    pub clock_enabled: bool,
+    /// Posição do relógio na tela.
+    pub clock_position: ClockPosition,
+    /// Tamanho da fonte do relógio (px).
+    pub clock_font_size: u32,
+    /// Cor do texto do relógio ([r, g, b]).
+    pub clock_color: [u8; 3],
 }
 
 impl Default for AvisosDeck {
@@ -79,6 +119,10 @@ impl Default for AvisosDeck {
             clock_slide_text: String::new(),
             clock_auto_advance: true,
             clock_interval_secs: 10,
+            clock_enabled: true,
+            clock_position: ClockPosition::BottomRight,
+            clock_font_size: 96,
+            clock_color: [255, 255, 255],
         }
     }
 }
@@ -138,6 +182,9 @@ impl AvisosDeck {
         deck.normalize_clock_images();
         if deck.clock_interval_secs == 0 {
             deck.clock_interval_secs = 10;
+        }
+        if deck.clock_font_size == 0 {
+            deck.clock_font_size = 96;
         }
         Ok(deck)
     }
@@ -285,10 +332,13 @@ pub fn show_stage(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
     if clock_mode {
         let slides = app.avisos.clock_slides();
         if slides.is_empty() {
-            show_stage_error(
-                ui,
-                "Nenhuma imagem ou slide personalizado configurado para a espera.",
-            );
+            // Sem conteúdo inserido, a espera abre em tela branca (com o
+            // relógio somente se estiver habilitado).
+            ui.painter().rect_filled(ui.max_rect(), 0.0, Color32::WHITE);
+            draw_clock_overlay(ui, &app.avisos);
+            if show_controls(app, &ctx) {
+                close_stage(app, &ctx);
+            }
             return;
         }
         // Troca automática entre os slides da apresentação de espera.
@@ -320,8 +370,10 @@ pub fn show_stage(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
             }
         }
         match &slides[index] {
-            ClockSlide::Image(path) => draw_image_clock(ui, path),
-            ClockSlide::Custom { title, text } => draw_custom_clock_slide(ui, title, text),
+            ClockSlide::Image(path) => draw_image_clock(ui, path, &app.avisos),
+            ClockSlide::Custom { title, text } => {
+                draw_custom_clock_slide(ui, title, text, &app.avisos)
+            }
         }
     } else {
         draw_active_notice(app, ui);
@@ -334,7 +386,8 @@ pub fn show_stage(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
 
 fn draw_active_notice(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui) {
     let Some(item) = app.avisos.items.get(app.avisos_player.index()).cloned() else {
-        show_stage_error(ui, "A lista de avisos está vazia.");
+        // Sem avisos inseridos, a exibição abre em tela branca.
+        ui.painter().rect_filled(ui.max_rect(), 0.0, Color32::WHITE);
         return;
     };
 
@@ -489,14 +542,14 @@ fn escape_html_attribute(value: &str) -> String {
         .replace('>', "&gt;")
 }
 
-fn draw_image_clock(ui: &mut egui::Ui, path: &str) {
+fn draw_image_clock(ui: &mut egui::Ui, path: &str, deck: &AvisosDeck) {
     draw_image(ui, path);
-    draw_clock_overlay(ui);
+    draw_clock_overlay(ui, deck);
 }
 
 /// Slide personalizado da apresentação de espera: título e texto centralizados
 /// sobre fundo escuro, com o relógio no canto.
-fn draw_custom_clock_slide(ui: &mut egui::Ui, title: &str, text: &str) {
+fn draw_custom_clock_slide(ui: &mut egui::Ui, title: &str, text: &str, deck: &AvisosDeck) {
     let rect = ui.max_rect();
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, Color32::from_rgb(0x10, 0x12, 0x18));
@@ -540,20 +593,36 @@ fn draw_custom_clock_slide(ui: &mut egui::Ui, title: &str, text: &str) {
         let pos = pos2(rect.center().x - galley.size().x * 0.5, y);
         painter.galley(pos, galley, Color32::from_rgb(0xE8, 0xEA, 0xEF));
     }
-    draw_clock_overlay(ui);
+    draw_clock_overlay(ui, deck);
 }
 
-/// Caixa do relógio local no canto inferior direito.
-fn draw_clock_overlay(ui: &mut egui::Ui) {
+/// Caixa do relógio local, na posição/tamanho/cor configurados (se habilitado).
+fn draw_clock_overlay(ui: &mut egui::Ui, deck: &AvisosDeck) {
+    if !deck.clock_enabled {
+        return;
+    }
     let rect = ui.max_rect();
     let clock = crate::presenter::local_clock_hhmm();
-    let font_size = (rect.height() * 0.12).clamp(58.0, 128.0);
-    let clock_rect = Rect::from_min_size(
-        pos2(
-            rect.right() - font_size * 3.2,
-            rect.bottom() - font_size * 1.65,
+    let font_size = (deck.clock_font_size as f32).clamp(18.0, 240.0);
+    let box_size = vec2(font_size * 2.9, font_size * 1.25);
+    let margin = font_size * 0.35;
+    let origin = match deck.clock_position {
+        ClockPosition::BottomRight => pos2(
+            rect.right() - margin - box_size.x,
+            rect.bottom() - margin - box_size.y,
         ),
-        vec2(font_size * 2.9, font_size * 1.25),
+        ClockPosition::BottomLeft => {
+            pos2(rect.left() + margin, rect.bottom() - margin - box_size.y)
+        }
+        ClockPosition::TopRight => pos2(rect.right() - margin - box_size.x, rect.top() + margin),
+        ClockPosition::TopLeft => pos2(rect.left() + margin, rect.top() + margin),
+        ClockPosition::Center => rect.center() - box_size * 0.5,
+    };
+    let clock_rect = Rect::from_min_size(origin, box_size);
+    let text_color = Color32::from_rgb(
+        deck.clock_color[0],
+        deck.clock_color[1],
+        deck.clock_color[2],
     );
     let painter = ui.painter();
     painter.rect_filled(
@@ -566,7 +635,7 @@ fn draw_clock_overlay(ui: &mut egui::Ui) {
         Align2::CENTER_CENTER,
         clock,
         FontId::proportional(font_size),
-        Color32::WHITE,
+        text_color,
     );
     painter.rect_stroke(
         clock_rect,
@@ -700,12 +769,16 @@ fn show_controls(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) -
                     let total = slides.len().max(1);
                     let index = app.clock_slide_index.min(total - 1);
                     ui.heading("Apresentação de espera");
-                    ui.label(format!(
-                        "Slide {} de {} · {} (relógio)",
-                        index + 1,
-                        total,
-                        crate::presenter::local_clock_hhmm()
-                    ));
+                    if slides.is_empty() {
+                        ui.label("Sem conteúdo (tela branca)");
+                    } else {
+                        ui.label(format!(
+                            "Slide {} de {} · {} (relógio)",
+                            index + 1,
+                            total,
+                            crate::presenter::local_clock_hhmm()
+                        ));
+                    }
                     ui.horizontal(|ui| {
                         if ui
                             .add_enabled(index > 0, egui::Button::new("Anterior"))
@@ -745,6 +818,16 @@ fn show_controls(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) -
 
 fn close_stage(app: &mut crate::app::CatholicLyricsApp, ctx: &egui::Context) {
     app.exit_avisos();
+    if app.avisos_isolated {
+        // Processo separado só de exibição: encerrar a exibição fecha este
+        // processo (o editor principal, em outro processo, não é afetado).
+        ctx.send_viewport_cmd_to(
+            egui::ViewportId::from_hash_of("slides-avisos-control"),
+            egui::ViewportCommand::Close,
+        );
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        return;
+    }
     ctx.send_viewport_cmd_to(
         egui::ViewportId::from_hash_of("slides-avisos-control"),
         egui::ViewportCommand::Close,
@@ -828,6 +911,10 @@ mod tests {
             clock_slide_text: "Início em instantes".into(),
             clock_auto_advance: false,
             clock_interval_secs: 12,
+            clock_enabled: false,
+            clock_position: ClockPosition::TopLeft,
+            clock_font_size: 72,
+            clock_color: [255, 213, 74],
         };
 
         let json = serde_json::to_string(&deck).unwrap();

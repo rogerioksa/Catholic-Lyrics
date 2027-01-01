@@ -697,11 +697,6 @@ fn parse_notes_xml(xml: &str) -> Option<String> {
     }
 }
 
-/// Converte um `.ppt` antigo em `.pptx` em uma pasta temporária e devolve o caminho
-/// do arquivo convertido.
-///
-/// Ordem de tentativa:
-
 /// Importa um arquivo `.ppt`/`.pptx` exportando cada slide como imagem PNG (fidelidade visual total).
 ///
 /// Usa PowerPoint via COM (Windows) para renderizar os slides. As imagens são salvas em `images_dir`.
@@ -861,10 +856,12 @@ pub fn import_file_as_images(
         .and_then(|n| n.to_str())
         .unwrap_or("Apresentação")
         .to_string();
-    let mut presentation = Presentation::default();
-    presentation.title = title;
-    presentation.structure = structure;
-    presentation.slides = slides;
+    let presentation = Presentation {
+        title,
+        structure,
+        slides,
+        ..Presentation::default()
+    };
 
     let report = ImportReport {
         total_slides: exported_count.max(presentation.slides.len()),
