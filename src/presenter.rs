@@ -572,15 +572,19 @@ fn bottom_bar(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                         app.presenter.slide_grid_open = !app.presenter.slide_grid_open;
                     }
                     let pending = app.presenter.has_pending_changes(&app.presentation);
+                    let mut refresh_clicked = false;
                     if pending {
                         ui.colored_label(WARNING_COLOR, "Alterações pendentes");
-                    }
-                    let refresh_clicked = pending
-                        && icon_button(
+                        refresh_clicked = ui
+                            .button(RichText::new("Atualizar no ar").strong())
+                            .on_hover_text("Aplica as edições feitas ao público")
+                            .clicked();
+                        refresh_clicked |= icon_button(
                             ui,
                             IconKind::Refresh,
                             "Atualizar slide ativo (aplica as edições ao público)",
                         );
+                    }
                     if refresh_clicked {
                         app.presenter.refresh_active(&app.presentation);
                     }

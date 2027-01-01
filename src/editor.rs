@@ -128,12 +128,12 @@ fn top_bar(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
             }
             ui.menu_button("Ferramentas", |ui| {
                 ui.label(RichText::new("Avisos").strong());
-                if ui.button("Montar avisos").clicked() {
+                if ui.button("Avisos: editar").clicked() {
                     app.editor_tab = EditorTab::Avisos;
                     ui.close();
                 }
                 if ui
-                    .button("Apresentar avisos")
+                    .button("Avisos: projetar")
                     .on_hover_text("Inicia a sequência manual no projetor")
                     .clicked()
                 {
@@ -141,7 +141,7 @@ fn top_bar(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                     ui.close();
                 }
                 if ui
-                    .button("Imagem + relógio")
+                    .button("Espera: projetar (imagem + relógio)")
                     .on_hover_text("Exibe a imagem configurada com o relógio local")
                     .clicked()
                 {
@@ -357,8 +357,8 @@ fn tab_principal(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
             ui.add_space(18.0);
             ui.group(|ui| {
                 ui.label(RichText::new("Como usar").strong());
-                ui.label("1. Cadastre músicas, orações e preces na aba Biblioteca.");
-                ui.label("2. Na aba Montagem, busque um item da biblioteca e clique para inserir os slides.");
+                ui.label("1. Cadastre músicas, orações e preces na aba Bibliotecas.");
+                ui.label("2. Na aba Montagens, busque um item da biblioteca e clique para inserir os slides.");
                 ui.label("3. Ajuste texto, ordem e seção dos slides.");
                 ui.label("4. Clique em “Apresentar (F5)” para projetar.");
             });
@@ -657,7 +657,9 @@ fn montagem_library_body(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     ui.separator();
 
     if app.library.items.is_empty() {
-        ui.weak("Nenhuma música, oração ou prece cadastrada. Use a aba Biblioteca para adicionar.");
+        ui.weak(
+            "Nenhuma música, oração ou prece cadastrada. Use a aba Bibliotecas para adicionar.",
+        );
         return;
     }
     if results.is_empty() {
@@ -1854,7 +1856,7 @@ fn tab_configuracoes(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                 ui.group(|ui| {
                     ui.label(RichText::new("Tipos da biblioteca").strong());
                     ui.weak(
-                        "Além de Música, Oração e Prece, adicione novos tipos para classificar itens da biblioteca (aparecem na aba Biblioteca, no cadastro do item e nos filtros da Montagem).",
+                        "Além de Música, Oração e Prece, adicione novos tipos para classificar itens da biblioteca (aparecem na aba Bibliotecas, no cadastro do item e nos filtros das Montagens).",
                     );
                     ui.add_space(6.0);
 
