@@ -10,7 +10,8 @@ Aplicativo desktop em **Rust** para organizar letras católicas e **construir e 
 modo apresentador em **dois monitores**, slides de **seleção de alternativas** (como o
 “Mistério da Fé” em uma missa), **seções da celebração** (Ritos Iniciais · Liturgia da Palavra ·
 Liturgia Eucarística · Ritos Finais), **importação do PowerPoint** (`.pptx` e `.ppt`), correção de
-erros **ao vivo** sem que o público veja, salvamento em **JSON** e **exportação em HTML**.
+erros **ao vivo** sem que o público veja, salvamento em **JSON**, avisos com texto/imagem/vídeo/
+YouTube e apresentação de espera com relógio configurável em processo separado.
 
 Construído com [`eframe`/`egui`](https://github.com/emilk/egui) 0.38 (renderizador **wgpu**),
 `serde`/`serde_json`, `rfd` (diálogos nativos de arquivo), `zip` + `roxmltree` (importação de `.pptx`).
@@ -33,8 +34,7 @@ Construído com [`eframe`/`egui`](https://github.com/emilk/egui) 0.38 (renderiza
 
 Capturas reais da aplicação em execução (build release, Windows, 31/12/2026), incluindo o
 seletor de **Exibição** (monitor/janela) no painel do apresentador e a configuração do relógio
-da espera (posição, fonte e cor). A exportação HTML do modelo demonstrativo está em
-[`exemplos/modelo.html`](exemplos/modelo.html) e pode ser aberta diretamente no navegador.
+da espera (posição, fonte e cor).
 
 ---
 
@@ -53,7 +53,6 @@ da espera (posição, fonte e cor). A exportação HTML do modelo demonstrativo 
 - [Validação antes de apresentar](#validação-antes-de-apresentar)
 - [Formato do arquivo JSON](#formato-do-arquivo-json)
 - [Importação do PowerPoint (.pptx e .ppt)](#importação-do-powerpoint-pptx-e-ppt)
-- [Exportação em HTML](#exportação-em-html)
 - [Arquitetura do código](#arquitetura-do-código)
 - [Testes](#testes)
 - [Observações e limitações](#observações-e-limitações)
@@ -100,7 +99,7 @@ gh release create v<versão> dist\Catholic-Lyrics-Setup-<versão>.exe --title "C
 - Pré-visualização 16:9 em tempo real (inclusive pré-visualizando cada alternativa de um slide de seleção).
 - 6 temas visuais: **Missal** (padrão, estilo PowerPoint: fundo branco, título vermelho centralizado em serifa e texto preto em serifa itálica justificado), **Noite**, **Marfim**, **Aurora**, **Folha** e **Carmesim**.
 - Validação contínua: erros aparecem em vermelho na lista e em cada slide.
-- Novo, Abrir, Importar PPT, Salvar, Salvar como, Exportar HTML; confirmação antes de descartar alterações não salvas.
+- Novo, Abrir, Importar PPT, Salvar (Ctrl+S), Salvar como; confirmação antes de descartar alterações não salvas.
 - Abertura de arquivo `.json` e importação de PowerPoint (`.pptx`/`.ppt`) por arrastar-e-soltar na janela.
 - Títulos com quebra de linha (comuns em PPTs importados) editáveis em campo multilinha.
 - **Seções da celebração** por slide (Ritos Iniciais, Liturgia da Palavra, Liturgia Eucarística, Ritos Finais),
@@ -135,7 +134,6 @@ gh release create v<versão> dist\Catholic-Lyrics-Setup-<versão>.exe --title "C
 - Apresentações em JSON legível (`schema: 1`), com valores padrão para campos omitidos.
 - Na primeira execução, cria `biblioteca/` (músicas, orações, preces, avisos e módulos) e `missas/`, além de `historico.json`; arquivos existentes nunca são substituídos.
 - **Importação do PowerPoint**: `.pptx` lido nativamente (texto de cada slide, tabelas e notas); `.ppt` (formato antigo) convertido automaticamente via Microsoft PowerPoint (Windows) ou LibreOffice. Slides sem texto (só imagens/objetos) são ignorados e relatados. Os slides importados já são classificados nas seções da estrutura escolhida.
-- Exportação HTML autossuficiente (navegação por setas, tela preta, tela cheia e opções clicáveis).
 
 ---
 
@@ -242,7 +240,6 @@ quando executado a partir de um terminal a saída é anexada ao console existent
 | **Importar PPT…** | Importa um arquivo `.pptx`/`.ppt`, já classificado nas seções da estrutura selecionada. |
 | **Salvar** (Ctrl+S) | Salva no arquivo atual ou pergunta o caminho. |
 | **Salvar como…** (Ctrl+Shift+S) | Sempre pergunta o caminho. |
-| **Exportar HTML…** | Gera uma página HTML independente com a apresentação. |
 | **Apresentar (F5)** | Valida e entra no modo apresentador. |
 | **Ajuda** | Janela com atalhos, fluxo e dicas. |
 | **Título / Tema / Salvar** | Somente na aba **Montagem** (segunda linha do topo): título da apresentação, tema visual e botão **Salvar** (grava a apresentação; Ctrl+S). |
@@ -610,19 +607,6 @@ Salvo em exemplos\4-domingo-da-pascoa-2026.json
 
 ---
 
-## Exportação em HTML
-
-`Exportar HTML…` (ou `slides exportar-html ARQUIVO.json [SAIDA.html]`) gera um arquivo `.html`
-único, sem dependências externas, com:
-- navegação por setas (`→`/`Espaço`, `←`, `Home`/`End`);
-- `F` para tela cheia, `B` para tela preta;
-- alternativas clicáveis em slides de seleção;
-- cores do tema escolhido e numeração/rodapé de cada slide.
-
-É uma versão somente de exibição (não tem a janela de controle nem o modo dois monitores).
-
----
-
 ## Arquitetura do código
 
 ```
@@ -637,14 +621,16 @@ src/
 │                      seleção, blackout, tela de exibição) — sem dependência de GUI
 ├── render.rs         Desenho dos slides com o Painter do egui (exibição, pré-visualizações,
 │                      ajuste automático do tamanho do texto)
-├── app.rs             SlidesApp: estado global, ações (novo/abrir/salvar/exportar/apresentações),
+├── app.rs             SlidesApp: estado global, ações (novo/abrir/salvar/apresentações),
 │                      validação, toasts e implementação de eframe::App
 ├── editor.rs         Interface do editor (barra, lista de slides, formulário, modais, ajuda)
 ├── presenter.rs      Interface do modo apresentador (barra de controle, painéis, janela de
 │                      exibição em segundo monitor, grade de slides)
+├── avisos.rs          Avisos (texto/imagem/vídeo/YouTube) e apresentação de espera com
+│                      relógio configurável, exibidos em processo separado
 ├── import.rs         Importação do PowerPoint: leitura nativa de .pptx (ZIP + XML via zip e
 │                      roxmltree) e conversão de .ppt via PowerPoint COM ou LibreOffice
-└── storage.rs        Leitura/gravação de JSON, diálogos nativos (rfd) e exportação HTML
+└── storage.rs        Leitura/gravação de JSON e diálogos nativos (rfd)
 ```
 
 Pontos de destaque:
@@ -665,7 +651,7 @@ cargo test
 cargo clippy --all-targets
 ```
 
-A suíte tem **106 testes** cobrindo:
+A suíte tem **193 testes** cobrindo:
 - `model`: validação (erros e avisos), round-trip JSON, valores padrão, operações na lista de slides,
   normalização de texto, classificação por palavras-chave (4 seções, sem falsos positivos para
   “Santo Expedito”/“Bom Pastor”), presets Padrão/Alternativo/Completo, herança de seção, regra do
@@ -680,7 +666,8 @@ A suíte tem **106 testes** cobrindo:
   ignorados, grupos e tabelas, notas do apresentador, heurística de título, slides sem texto
   ignorados e reportados, classificação automática nas 3 estruturas, escape de entidades
   XML/Unicode, erros para arquivos inválidos.
-- `storage`: gravação/leitura JSON, erros de leitura, exportação HTML com escape de HTML e cores do tema.
+- `storage`: gravação/leitura JSON e erros de leitura.
+- `avisos`: deck de avisos (texto/imagem/vídeo/YouTube), slides da espera, relógio e links do YouTube.
 - `cli`: todos os comandos (incluindo `importar --estrutura` e `estrutura`) e rejeição de
   argumentos inválidos.
 - `theme`, `render`, `presenter`: paletas, helpers e truncamento de texto.
@@ -697,7 +684,6 @@ A suíte tem **106 testes** cobrindo:
   “Seta direita/esquerda” em vez de símbolos de seta.
 - A janela de exibição pode ficar em tela cheia em um dos monitores (seletor **Exibição**) ou como
   **janela flutuante** livre; nesse caso ela pode ser movida/redimensionada como qualquer janela.
-- O HTML exportado é somente de exibição (sem cronômetro, notas ou painel de controle).
 - A importação do PowerPoint traz apenas texto: imagens, objetos OLE incorporados (alguns `.ppt`
   guardam letras de música dentro de objetos WordPerfect/OLE), equações, SmartArt e animações não
   são representados. Slides sem texto são ignorados e contabilizados no relatório.
