@@ -282,11 +282,8 @@ fn launch(path: Option<PathBuf>, presenter: PresenterLaunch) -> ExitCode {
         .with_min_inner_size([640.0, 480.0]);
     #[cfg(windows)]
     let viewport = viewport.with_transparent(true);
-    let viewport = if start_presenting || waiting_espera.is_some() {
-        viewport.with_maximized(true)
-    } else {
-        viewport
-    };
+    // Inicia maximizado para preencher a tela (independente do monitor).
+    let viewport = viewport.with_maximized(true);
 
     let mut options = eframe::NativeOptions {
         viewport,

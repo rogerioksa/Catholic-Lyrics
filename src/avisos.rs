@@ -38,30 +38,57 @@ impl AvisoItem {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClockPosition {
+    TopLeft,
+    TopCenter,
+    TopRight,
+    MiddleLeft,
+    Center,
+    MiddleRight,
+    BottomLeft,
+    BottomCenter,
     #[default]
     BottomRight,
-    BottomLeft,
-    TopRight,
-    TopLeft,
-    Center,
 }
 
 impl ClockPosition {
-    pub const ALL: [ClockPosition; 5] = [
-        ClockPosition::BottomRight,
-        ClockPosition::BottomLeft,
-        ClockPosition::TopRight,
+    pub const ALL: [ClockPosition; 9] = [
         ClockPosition::TopLeft,
+        ClockPosition::TopCenter,
+        ClockPosition::TopRight,
+        ClockPosition::MiddleLeft,
         ClockPosition::Center,
+        ClockPosition::MiddleRight,
+        ClockPosition::BottomLeft,
+        ClockPosition::BottomCenter,
+        ClockPosition::BottomRight,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
-            ClockPosition::BottomRight => "Inferior direito",
-            ClockPosition::BottomLeft => "Inferior esquerdo",
-            ClockPosition::TopRight => "Superior direito",
             ClockPosition::TopLeft => "Superior esquerdo",
+            ClockPosition::TopCenter => "Superior centro",
+            ClockPosition::TopRight => "Superior direito",
+            ClockPosition::MiddleLeft => "Meio esquerdo",
             ClockPosition::Center => "Centro",
+            ClockPosition::MiddleRight => "Meio direito",
+            ClockPosition::BottomLeft => "Inferior esquerdo",
+            ClockPosition::BottomCenter => "Inferior centro",
+            ClockPosition::BottomRight => "Inferior direito",
+        }
+    }
+
+    /// Ícone em seta (estilo joystick) para uso no seletor 3x3.
+    pub fn icon(self) -> &'static str {
+        match self {
+            ClockPosition::TopLeft => egui_phosphor::regular::ARROW_UP_LEFT,
+            ClockPosition::TopCenter => egui_phosphor::regular::ARROW_UP,
+            ClockPosition::TopRight => egui_phosphor::regular::ARROW_UP_RIGHT,
+            ClockPosition::MiddleLeft => egui_phosphor::regular::ARROW_LEFT,
+            ClockPosition::Center => egui_phosphor::regular::CIRCLE,
+            ClockPosition::MiddleRight => egui_phosphor::regular::ARROW_RIGHT,
+            ClockPosition::BottomLeft => egui_phosphor::regular::ARROW_DOWN_LEFT,
+            ClockPosition::BottomCenter => egui_phosphor::regular::ARROW_DOWN,
+            ClockPosition::BottomRight => egui_phosphor::regular::ARROW_DOWN_RIGHT,
         }
     }
 }
@@ -84,6 +111,11 @@ pub struct AvisosDeck {
     /// Intervalo (segundos) entre trocas automáticas.
     pub clock_interval_secs: u32,
     /// Se o relógio é exibido sobre a apresentação de espera (opcional).
+    /// Exibir as imagens na apresentação de espera.
+    pub clock_show_images: bool,
+    /// Exibir o slide personalizado (texto/título) na apresentação de espera.
+    pub clock_show_custom_slide: bool,
+    /// Se o relógio é exibido sobre a apresentação de espera (opcional).
     pub clock_enabled: bool,
     /// Posição do relógio na tela.
     pub clock_position: ClockPosition,
@@ -103,6 +135,8 @@ impl Default for AvisosDeck {
             clock_slide_text: String::new(),
             clock_auto_advance: true,
             clock_interval_secs: 10,
+            clock_show_images: true,
+            clock_show_custom_slide: true,
             clock_enabled: true,
             clock_position: ClockPosition::BottomRight,
             clock_font_size: 96,
@@ -123,20 +157,24 @@ pub enum ClockSlide {
 impl AvisosDeck {
     /// Slides da apresentação de espera, na ordem: imagens e, ao final,
     /// o slide personalizado (se houver título ou texto).
-    pub fn clock_slides(&self) -> Vec<ClockSlide> {
+        pub fn clock_slides(&self) -> Vec<ClockSlide> {
         let mut slides = Vec::new();
-        for image in &self.clock_images {
-            if !image.trim().is_empty() {
-                slides.push(ClockSlide::Image(image.clone()));
+        if self.clock_show_images {
+            for image in &self.clock_images {
+                if !image.trim().is_empty() {
+                    slides.push(ClockSlide::Image(image.clone()));
+                }
+            }
+            if self.clock_images.is_empty()
+                && let Some(image) = self.clock_image_path.as_deref()
+                && !image.trim().is_empty()
+            {
+                slides.push(ClockSlide::Image(image.to_string()));
             }
         }
-        if self.clock_images.is_empty()
-            && let Some(image) = self.clock_image_path.as_deref()
-            && !image.trim().is_empty()
+        if self.clock_show_custom_slide
+            && (!self.clock_slide_title.trim().is_empty() || !self.clock_slide_text.trim().is_empty())
         {
-            slides.push(ClockSlide::Image(image.to_string()));
-        }
-        if !self.clock_slide_title.trim().is_empty() || !self.clock_slide_text.trim().is_empty() {
             slides.push(ClockSlide::Custom {
                 title: self.clock_slide_title.clone(),
                 text: self.clock_slide_text.clone(),
@@ -351,22 +389,28 @@ fn draw_active_notice(app: &mut crate::app::CatholicLyricsApp, ui: &mut egui::Ui
 
     match item.conteudo {
         AvisoConteudo::Texto(text) => {
-            let size = ui.available_size();
-            ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::Center), |ui| {
-                ui.add_space(size.y * 0.2);
-                ui.label(
-                    egui::RichText::new(item.titulo)
-                        .size((size.y * 0.075).clamp(34.0, 76.0))
-                        .strong()
-                        .color(Color32::WHITE),
-                );
-                ui.add_space(size.y * 0.06);
-                ui.label(
-                    egui::RichText::new(text)
-                        .size((size.y * 0.055).clamp(26.0, 60.0))
-                        .color(Color32::WHITE),
-                );
-            });
+            let rect = fit_16_9(ui.max_rect());
+            let painter = ui.painter_at(rect);
+            painter.rect_filled(rect, 0.0, Color32::BLACK);
+            let w = rect.width();
+            let h = rect.height();
+            let mut y = rect.top() + h * 0.2;
+            let title = item.titulo.trim();
+            if !title.is_empty() {
+                let font = egui::FontId::proportional((h * 0.075).clamp(34.0, 76.0));
+                let galley = painter.layout(title.to_string(), font, Color32::WHITE, w * 0.86);
+                let pos = pos2(rect.center().x - galley.size().x * 0.5, y);
+                let gh = galley.size().y;
+                painter.galley(pos, galley, Color32::WHITE);
+                y += gh + h * 0.06;
+            }
+            let body = text.trim();
+            if !body.is_empty() {
+                let font = egui::FontId::proportional((h * 0.055).clamp(26.0, 60.0));
+                let galley = painter.layout(body.to_string(), font, Color32::WHITE, w * 0.82);
+                let pos = pos2(rect.center().x - galley.size().x * 0.5, y);
+                painter.galley(pos, galley, Color32::WHITE);
+            }
         }
         AvisoConteudo::Imagem(path) => {
             draw_image(ui, &path);
@@ -382,7 +426,7 @@ fn draw_image_clock(ui: &mut egui::Ui, path: &str, deck: &AvisosDeck) {
 /// Slide personalizado da apresentação de espera: título e texto centralizados
 /// sobre fundo escuro, com o relógio no canto.
 fn draw_custom_clock_slide(ui: &mut egui::Ui, title: &str, text: &str, deck: &AvisosDeck) {
-    let rect = ui.max_rect();
+    let rect = fit_16_9(ui.max_rect());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, Color32::from_rgb(0x10, 0x12, 0x18));
     // Faixa de destaque no topo.
@@ -433,22 +477,27 @@ fn draw_clock_overlay(ui: &mut egui::Ui, deck: &AvisosDeck) {
     if !deck.clock_enabled {
         return;
     }
-    let rect = ui.max_rect();
+    let rect = fit_16_9(ui.max_rect());
     let clock = crate::presenter::local_clock_hms();
     let font_size = (deck.clock_font_size as f32).clamp(18.0, 240.0);
     let box_size = vec2(font_size * 4.6, font_size * 1.25);
     let margin = font_size * 0.35;
+    let x_left = rect.left() + margin;
+    let x_center = rect.center().x - box_size.x * 0.5;
+    let x_right = rect.right() - margin - box_size.x;
+    let y_top = rect.top() + margin;
+    let y_middle = rect.center().y - box_size.y * 0.5;
+    let y_bottom = rect.bottom() - margin - box_size.y;
     let origin = match deck.clock_position {
-        ClockPosition::BottomRight => pos2(
-            rect.right() - margin - box_size.x,
-            rect.bottom() - margin - box_size.y,
-        ),
-        ClockPosition::BottomLeft => {
-            pos2(rect.left() + margin, rect.bottom() - margin - box_size.y)
-        }
-        ClockPosition::TopRight => pos2(rect.right() - margin - box_size.x, rect.top() + margin),
-        ClockPosition::TopLeft => pos2(rect.left() + margin, rect.top() + margin),
-        ClockPosition::Center => rect.center() - box_size * 0.5,
+        ClockPosition::TopLeft => pos2(x_left, y_top),
+        ClockPosition::TopCenter => pos2(x_center, y_top),
+        ClockPosition::TopRight => pos2(x_right, y_top),
+        ClockPosition::MiddleLeft => pos2(x_left, y_middle),
+        ClockPosition::Center => pos2(x_center, y_middle),
+        ClockPosition::MiddleRight => pos2(x_right, y_middle),
+        ClockPosition::BottomLeft => pos2(x_left, y_bottom),
+        ClockPosition::BottomCenter => pos2(x_center, y_bottom),
+        ClockPosition::BottomRight => pos2(x_right, y_bottom),
     };
     let clock_rect = Rect::from_min_size(origin, box_size);
     let text_color = Color32::from_rgb(
@@ -477,19 +526,36 @@ fn draw_clock_overlay(ui: &mut egui::Ui, deck: &AvisosDeck) {
     );
 }
 
+fn fit_16_9(outer: Rect) -> Rect {
+    let w = outer.width();
+    let h = outer.height();
+    if w <= 0.0 || h <= 0.0 {
+        return outer;
+    }
+    let target_h = w * 9.0 / 16.0;
+    let (fw, fh) = if target_h <= h {
+        (w, target_h)
+    } else {
+        (h * 16.0 / 9.0, h)
+    };
+    Rect::from_center_size(outer.center(), vec2(fw, fh))
+}
+
 pub(crate) fn draw_image(ui: &mut egui::Ui, path: &str) {
     let Some(texture) = load_image_texture(ui.ctx(), path) else {
         show_stage_error(ui, &format!("Não foi possível carregar a imagem: {path}"));
         return;
     };
-    let outer = ui.max_rect();
+    let outer = fit_16_9(ui.max_rect());
     let image_size = texture.resolution_vec2();
     if image_size.x <= 0.0 || image_size.y <= 0.0 {
         return;
     }
+    let painter = ui.painter();
+    painter.rect_filled(outer, 0.0, Color32::BLACK);
     let scale = (outer.width() / image_size.x).min(outer.height() / image_size.y);
     let fitted = Rect::from_center_size(outer.center(), image_size * scale);
-    ui.painter().image(
+    painter.image(
         texture.id(),
         fitted,
         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
@@ -754,6 +820,8 @@ mod tests {
             clock_slide_text: "Início em instantes".into(),
             clock_auto_advance: false,
             clock_interval_secs: 12,
+            clock_show_images: true,
+            clock_show_custom_slide: true,
             clock_enabled: false,
             clock_position: ClockPosition::TopLeft,
             clock_font_size: 72,

@@ -257,6 +257,12 @@ pub struct CatholicLyricsApp {
     pub pending_stage_action: Option<StageAction>,
     /// Backup ZIP selecionado, aguardando confirmação para restauração.
     pub pending_backup_restore: Option<PathBuf>,
+    /// Mensagem de tarefa pesada em andamento (anti-travamento).
+    pub busy_message: Option<String>,
+    /// Resultado assíncrono de backup.
+    backup_job: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
+    /// Resultado assíncrono de restauração.
+    restore_job: Option<std::sync::mpsc::Receiver<Result<crate::storage::RestoreReport, String>>>,
     /// Estrutura de se??es selecionada na interface (aplicada ao clicar em ?Aplicar?).
     pub structure: StructurePreset,
     /// Biblioteca local (m?sicas, ora??es, preces).
@@ -275,7 +281,7 @@ pub struct CatholicLyricsApp {
     pub library_query: String,
     /// Categoria ativa na aba Biblioteca.
     pub library_kind: LibraryKind,
-    /// Tipos disponíveis na biblioteca (Música, Oração, Prece + personalizados
+    /// Tipos disponíveis na biblioteca (Músicas, Orações, Preces + personalizados
     /// adicionados em Configurações).
     pub library_kinds: Vec<LibraryKind>,
     /// Caminho do arquivo de tipos personalizados (`biblioteca/tipos.json`).
@@ -516,6 +522,9 @@ impl CatholicLyricsApp {
             pending_action: None,
             pending_stage_action: None,
             pending_backup_restore: None,
+            busy_message: None,
+            backup_job: None,
+            restore_job: None,
             structure,
             library: Library::new_empty(),
             library_path: None,
@@ -1319,6 +1328,10 @@ impl CatholicLyricsApp {
     }
 
     pub fn backup_project_files(&mut self) {
+        if self.busy_message.is_some() {
+            self.toast("Aguarde a tarefa atual terminar.".to_string(), true);
+            return;
+        }
         let default_name = format!(
             "catholic-lyrics-backup-{}.zip",
             crate::presenter::local_datetime_br()
@@ -1347,12 +1360,71 @@ impl CatholicLyricsApp {
             return;
         }
 
-        match storage::write_backup_zip(&dest, &roots) {
-            Ok(count) => self.toast(
-                format!("Backup criado com {count} arquivo(s): {}", dest.display()),
-                false,
-            ),
-            Err(err) => self.toast(err, true),
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.backup_job = Some(rx);
+        self.busy_message = Some("Criando backup...".into());
+        std::thread::spawn(move || {
+            let res = storage::write_backup_zip(&dest, &roots)
+                .map(|count| format!("Backup criado com {count} arquivo(s): {}", dest.display()));
+            let _ = tx.send(res);
+        });
+    }
+
+    /// Processa tarefas pesadas em background (anti-travamento).
+    pub fn poll_background_jobs(&mut self, ctx: &egui::Context) {
+        if let Some(rx) = &self.backup_job {
+            match rx.try_recv() {
+                Ok(Ok(msg)) => {
+                    self.toast(msg, false);
+                    self.busy_message = None;
+                    self.backup_job = None;
+                }
+                Ok(Err(err)) => {
+                    self.toast(err, true);
+                    self.busy_message = None;
+                    self.backup_job = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(200));
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.toast("Backup falhou (tarefa interrompida).".to_string(), true);
+                    self.busy_message = None;
+                    self.backup_job = None;
+                }
+            }
+        }
+        if let Some(rx) = &self.restore_job {
+            match rx.try_recv() {
+                Ok(Ok(report)) => {
+                    self.busy_message = None;
+                    self.restore_job = None;
+                    self.try_autoload_library();
+                    self.load_history();
+                    self.load_usage();
+                    if let Ok(deck) = crate::avisos::AvisosDeck::load(&self.avisos_path) { self.avisos = deck; }
+                    if let Ok(config) = crate::sorteio::ModulosConfig::load(&self.modulos_path) { self.modulos = config; }
+                    if let Ok(config) = crate::library::LibraryKindsConfig::load(&self.library_kinds_path) {
+                        self.library_kinds = config.kinds;
+                        self.library_kind = self.library_kinds.first().cloned().unwrap_or_default();
+                        self.sync_library_kinds_with_items();
+                    }
+                    self.toast(format!("Backup restaurado: {} arquivo(s).", report.files_restored), false);
+                }
+                Ok(Err(err)) => {
+                    self.toast(err, true);
+                    self.busy_message = None;
+                    self.restore_job = None;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(200));
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.toast("Restauração falhou (tarefa interrompida).".to_string(), true);
+                    self.busy_message = None;
+                    self.restore_job = None;
+                }
+            }
         }
     }
 
@@ -1383,67 +1455,21 @@ impl CatholicLyricsApp {
         }
     }
 
-    /// Restaura os dados do backup e recarrega o estado em memória.
+    /// Restaura os dados do backup em background (anti-travamento).
     fn perform_backup_restore(&mut self, path: &Path) {
+        if self.busy_message.is_some() {
+            self.toast("Aguarde a tarefa atual terminar.".to_string(), true);
+            return;
+        }
         let target = crate::library::default_app_data_dir();
-        let report = match storage::restore_backup_zip(path, &target) {
-            Ok(report) => report,
-            Err(err) => {
-                self.toast(err, true);
-                return;
-            }
-        };
-
-        // Recarrega biblioteca, histórico, avisos, módulos e tipos do disco.
-        self.try_autoload_library();
-        self.load_history();
-        self.load_usage();
-        match crate::avisos::AvisosDeck::load(&self.avisos_path) {
-            Ok(deck) => self.avisos = deck,
-            Err(err) => self.toast(err, true),
-        }
-        match crate::sorteio::ModulosConfig::load(&self.modulos_path) {
-            Ok(config) => self.modulos = config,
-            Err(err) => self.toast(err, true),
-        }
-        match crate::library::LibraryKindsConfig::load(&self.library_kinds_path) {
-            Ok(config) => {
-                self.library_kinds = config.kinds;
-                if !self.library_kinds.contains(&self.library_kind)
-                    && let Some(first) = self.library_kinds.first()
-                {
-                    self.library_kind = first.clone();
-                }
-            }
-            Err(err) => self.toast(err, true),
-        }
-
-        // Se o backup trouxe a apresentação ativa, recarrega-a no editor.
-        if let Some(presentation_path) = report.presentation_file
-            && (self.file_path.is_none()
-                || self.file_path.as_deref() == Some(presentation_path.as_path()))
-        {
-            match storage::load_presentation(&presentation_path) {
-                Ok(presentation) => {
-                    self.presentation = presentation;
-                    self.file_path = Some(presentation_path);
-                    self.dirty = false;
-                    self.selected_slide = 0;
-                    self.selected_slides.clear();
-                    self.selection_anchor = 0;
-                }
-                Err(err) => self.toast(err, true),
-            }
-        }
-
-        self.toast(
-            format!(
-                "Backup restaurado: {} arquivo(s) em {}.",
-                report.files_restored,
-                target.display()
-            ),
-            false,
-        );
+        let path = path.to_path_buf();
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.restore_job = Some(rx);
+        self.busy_message = Some("Restaurando backup...".into());
+        std::thread::spawn(move || {
+            let res = storage::restore_backup_zip(&path, &target);
+            let _ = tx.send(res);
+        });
     }
 
     pub fn save_selected_slides_as_library_item(
@@ -2357,7 +2383,7 @@ impl CatholicLyricsApp {
         Ok(())
     }
 
-    /// Restaura os três tipos padrão (Música, Oração, Prece), preservando
+    /// Restaura os três tipos padrão (Músicas, Orações, Preces), preservando
     /// tipos personalizados ainda usados por itens carregados.
     pub fn restore_default_library_kinds(&mut self) -> Result<(), String> {
         let mut kinds = LibraryKind::default_all();
@@ -3074,6 +3100,7 @@ impl eframe::App for CatholicLyricsApp {
             ));
         }
         self.handle_dropped_files(&ctx);
+        self.poll_background_jobs(&ctx);
         match self.mode {
             Mode::Editor => crate::editor::show_editor(self, ui),
             Mode::Presenter => crate::presenter::show_presenter(self, ui),
@@ -3181,8 +3208,22 @@ pub fn configure_style(ctx: &egui::Context) {
     ctx.set_visuals_of(theme, visuals);
 
     let mut style = (*ctx.style_of(theme)).clone();
-    style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-    style.spacing.button_padding = egui::vec2(10.0, 5.0);
+    style.spacing.item_spacing = egui::vec2(10.0, 8.0);
+    style.spacing.button_padding = egui::vec2(12.0, 6.0);
+    style.spacing.window_margin = egui::Margin::same(12);
+    // Cantos levemente arredondados (visual moderno, sem exagero).
+    let r = egui::CornerRadius::same(6);
+    style.visuals.widgets.noninteractive.corner_radius = r;
+    style.visuals.widgets.inactive.corner_radius = r;
+    style.visuals.widgets.hovered.corner_radius = r;
+    style.visuals.widgets.active.corner_radius = r;
+    style.visuals.widgets.open.corner_radius = r;
+    style.visuals.window_corner_radius = egui::CornerRadius::same(10);
+    style.visuals.menu_corner_radius = egui::CornerRadius::same(8);
+    // Seleção/acento âmbar consistente.
+    style.visuals.selection.bg_fill = egui::Color32::from_rgb(0x92, 0x43, 0x07);
+    style.visuals.selection.stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(0xF5, 0x9E, 0x0B));
+    style.visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(0xF5, 0x9E, 0x0B));
     ctx.set_style_of(theme, style);
 
     install_slide_fonts(ctx);
@@ -3313,6 +3354,9 @@ fn install_slide_fonts(ctx: &egui::Context) {
         body_chain,
     );
 
+    // Ícones Phosphor (usados na UI: seletor de posição do relógio, etc.).
+    egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
+
     ctx.set_fonts(fonts);
 }
 
@@ -3362,6 +3406,9 @@ pub(crate) mod tests {
             pending_action: None,
             pending_stage_action: None,
             pending_backup_restore: None,
+            busy_message: None,
+            backup_job: None,
+            restore_job: None,
             structure: StructurePreset::Padrao,
             library: Library::new_empty(),
             library_path: None,
@@ -4040,7 +4087,7 @@ pub(crate) mod tests {
         app.record_history();
         assert_eq!(app.usage_events.len(), 1);
         assert_eq!(app.usage_events[0].item, "Eu sou o pão da vida");
-        assert_eq!(app.usage_events[0].kind, "Música");
+        assert_eq!(app.usage_events[0].kind, "Músicas");
         assert!(!app.usage_events[0].presented_at.is_empty());
     }
 

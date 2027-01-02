@@ -22,7 +22,7 @@ pub struct UsageEvent {
     /// Título canônico do item na biblioteca (ou do slide, se não cadastrado).
     #[serde(default)]
     pub item: String,
-    /// Tipo do item (`Música`, `Oração`, `Prece`), quando identificado.
+    /// Tipo do item (`Músicas`, `Orações`, `Preces`), quando identificado.
     #[serde(default)]
     pub kind: String,
     /// Título da apresentação projetada.
@@ -238,10 +238,10 @@ mod tests {
         let events = events_for_presentation(&p, &library(), "27/12/2026 10:00");
         assert_eq!(events.len(), 2);
         assert_eq!(events[0].item, "Pão de cada dia");
-        assert_eq!(events[0].kind, "Música");
+        assert_eq!(events[0].kind, "Músicas");
         assert_eq!(events[0].presented_at, "27/12/2026 10:00");
         assert_eq!(events[1].item, "Pai Nosso");
-        assert_eq!(events[1].kind, "Oração");
+        assert_eq!(events[1].kind, "Orações");
     }
 
     #[test]
@@ -257,19 +257,19 @@ mod tests {
         let events = vec![
             UsageEvent {
                 item: "Pão de cada dia".into(),
-                kind: "Música".into(),
+                kind: "Músicas".into(),
                 presented_at: "20/12/2026 10:00".into(),
                 ..UsageEvent::default()
             },
             UsageEvent {
                 item: "Pai Nosso".into(),
-                kind: "Oração".into(),
+                kind: "Orações".into(),
                 presented_at: "27/12/2026 10:30".into(),
                 ..UsageEvent::default()
             },
             UsageEvent {
                 item: "Pão de cada dia".into(),
-                kind: "Música".into(),
+                kind: "Músicas".into(),
                 presented_at: "27/12/2026 09:00".into(),
                 ..UsageEvent::default()
             },
@@ -335,12 +335,12 @@ mod tests {
     fn csv_escapes_separators_and_quotes() {
         let report = vec![UsageCount {
             item: "Ave; \"Maria\"".into(),
-            kind: "Música".into(),
+            kind: "Músicas".into(),
             count: 3,
             last_used: "27/12/2026 10:00".into(),
         }];
         let text = csv(&report);
         assert!(text.starts_with("item;tipo;usos;ultimo_uso\n"));
-        assert!(text.contains("\"Ave; \"\"Maria\"\"\";\"Música\";3;\"27/12/2026 10:00\""));
+        assert!(text.contains("\"Ave; \"\"Maria\"\"\";\"Músicas\";3;\"27/12/2026 10:00\""));
     }
 }

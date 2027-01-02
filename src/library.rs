@@ -167,11 +167,11 @@ fn default_schema() -> u32 {
     LIBRARY_SCHEMA_VERSION
 }
 
-/// Tipo de item da biblioteca: Música, Oração, Prece ou um tipo
+/// Tipo de item da biblioteca: Músicas, Orações, Preces ou um tipo
 /// personalizado cadastrado em Configurações → Tipos da biblioteca.
 ///
-/// O JSON aceita tanto o formato antigo (`"musica"`, `"oracao"`, `"prece"`)
-/// quanto o nome exibido (`"Música"`), gravando sempre o nome exibido.
+/// O JSON aceita tanto o formato antigo (singular/plural, sem acento)
+/// quanto o nome exibido, gravando sempre o nome exibido canônico (plural).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct LibraryKind(String);
 
@@ -201,9 +201,9 @@ impl<'de> serde::Deserialize<'de> for LibraryKind {
 }
 
 impl LibraryKind {
-    pub const MUSICA: &'static str = "Música";
-    pub const ORACAO: &'static str = "Oração";
-    pub const PRECE: &'static str = "Prece";
+    pub const MUSICA: &'static str = "Músicas";
+    pub const ORACAO: &'static str = "Orações";
+    pub const PRECE: &'static str = "Preces";
 
     pub fn musica() -> Self {
         Self(Self::MUSICA.to_string())
@@ -228,12 +228,12 @@ impl LibraryKind {
 
     /// Pasta dentro de `biblioteca/` usada para salvar itens deste tipo.
     pub fn folder_name(&self) -> String {
-        match self.0.as_str() {
-            Self::MUSICA => "musicas".to_string(),
-            Self::ORACAO => "oracoes".to_string(),
-            Self::PRECE => "preces".to_string(),
-            other => {
-                let slug = crate::storage::slugify(other);
+        match crate::model::normalize_text(&self.0).as_str() {
+            "musica" | "musicas" => "musicas".to_string(),
+            "oracao" | "oracoes" => "oracoes".to_string(),
+            "prece" | "preces" => "preces".to_string(),
+            _ => {
+                let slug = crate::storage::slugify(&self.0);
                 if slug == "apresentacao" {
                     "outros".to_string()
                 } else {
@@ -246,22 +246,22 @@ impl LibraryKind {
     /// Pastas lidas para carregar itens deste tipo (inclui os nomes antigos no
     /// singular usados por bibliotecas mais antigas).
     pub fn folder_aliases(&self) -> Vec<String> {
-        match self.0.as_str() {
-            Self::MUSICA => vec!["musicas".to_string(), "musica".to_string()],
-            Self::ORACAO => vec!["oracoes".to_string(), "oracao".to_string()],
-            Self::PRECE => vec!["preces".to_string(), "prece".to_string()],
+        match crate::model::normalize_text(&self.0).as_str() {
+            "musica" | "musicas" => vec!["musicas".to_string(), "musica".to_string()],
+            "oracao" | "oracoes" => vec!["oracoes".to_string(), "oracao".to_string()],
+            "prece" | "preces" => vec!["preces".to_string(), "prece".to_string()],
             _ => vec![self.folder_name()],
         }
     }
 
-    /// Converte o valor gravado em JSON: aceita "musica", "oracao", "prece"
-    /// (formato antigo) ou o nome exibido.
+    /// Converte o valor gravado em JSON: aceita singular/plural (formato antigo)
+    /// ou o nome exibido.
     pub fn from_stored(raw: &str) -> Self {
         let trimmed = raw.trim();
         match crate::model::normalize_text(trimmed).as_str() {
-            "musica" => Self::musica(),
-            "oracao" => Self::oracao(),
-            "prece" => Self::prece(),
+            "musica" | "musicas" => Self::musica(),
+            "oracao" | "oracoes" => Self::oracao(),
+            "prece" | "preces" => Self::prece(),
             _ => Self(trimmed.to_string()),
         }
     }
@@ -314,15 +314,32 @@ impl LibraryKindsConfig {
             .map_err(|error| format!("Não foi possível salvar {}: {error}", path.display()))
     }
 
+    fn canonical_key(label: &str) -> String {
+        let canonical = LibraryKind::from_stored(label);
+        // For known defaults, from_stored returns the canonical plural label.
+        // For custom types, keep the normalized form of the original label.
+        let key_source = match crate::model::normalize_text(canonical.label()).as_str() {
+            "musicas" | "oracoes" | "preces" => canonical.label().to_string(),
+            _ => label.trim().to_string(),
+        };
+        crate::model::normalize_text(&key_source)
+    }
+
     /// Remove vazios e duplicados; se a lista ficar vazia, volta ao padrão.
     pub fn normalize(&mut self) {
         let mut seen = std::collections::HashSet::new();
         self.kinds.retain(|kind| {
             let label = kind.label().trim();
-            !label.is_empty() && seen.insert(crate::model::normalize_text(label))
+            !label.is_empty() && seen.insert(Self::canonical_key(label))
         });
         for kind in &mut self.kinds {
-            kind.0 = kind.0.trim().to_string();
+            let trimmed = kind.0.trim().to_string();
+            let canonical = LibraryKind::from_stored(&trimmed);
+            // Migrate legacy singular default names to canonical plural.
+            kind.0 = match crate::model::normalize_text(canonical.label()).as_str() {
+                "musicas" | "oracoes" | "preces" => canonical.label().to_string(),
+                _ => trimmed,
+            };
         }
         if self.kinds.is_empty() {
             self.kinds = LibraryKind::default_all();
@@ -336,15 +353,21 @@ impl LibraryKindsConfig {
         if trimmed.is_empty() {
             return Err("Informe o nome do novo tipo.".to_string());
         }
-        let normalized = crate::model::normalize_text(trimmed);
+        let normalized = Self::canonical_key(trimmed);
         if self
             .kinds
             .iter()
-            .any(|kind| crate::model::normalize_text(kind.label()) == normalized)
+            .any(|kind| Self::canonical_key(kind.label()) == normalized)
         {
             return Err(format!("O tipo “{trimmed}” já existe."));
         }
-        self.kinds.push(LibraryKind(trimmed.to_string()));
+        // Canonicalize default names to plural.
+        let canonical = LibraryKind::from_stored(trimmed);
+        let value = match crate::model::normalize_text(canonical.label()).as_str() {
+            "musicas" | "oracoes" | "preces" => canonical.label().to_string(),
+            _ => trimmed.to_string(),
+        };
+        self.kinds.push(LibraryKind(value));
         Ok(self.kinds.len() - 1)
     }
 }
@@ -1825,8 +1848,8 @@ mod tests {
         assert_eq!(oracao, LibraryKind::oracao());
         let prece: LibraryKind = serde_json::from_str("\"prece\"").unwrap();
         assert_eq!(prece, LibraryKind::prece());
-        // Grava o nome exibido.
-        assert_eq!(serde_json::to_string(&musica).unwrap(), "\"Música\"");
+        // Grava o nome exibido (canônico plural).
+        assert_eq!(serde_json::to_string(&musica).unwrap(), "\"Músicas\"");
 
         // Tipo personalizado.
         let custom: LibraryKind = serde_json::from_str("\"Avisos\"").unwrap();
