@@ -186,10 +186,20 @@ fn top_bar(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
             }
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let present = egui::Button::new(
-                    RichText::new("▶ Apresentar (F5)").strong().color(Color32::from_rgb(0x1A, 0x14, 0x08)),
+                let present_icon = egui::Image::new(egui::include_image!("../../assets/brand/app-icon.png"))
+                    .fit_to_exact_size(egui::vec2(22.0, 22.0))
+                    .corner_radius(5.0);
+                let present = egui::Button::image_and_text(
+                    present_icon,
+                    RichText::new("Apresentar (F5)")
+                        .strong()
+                        .size(15.0)
+                        .color(Color32::from_rgb(0x1A, 0x14, 0x08)),
                 )
-                .fill(ACCENT);
+                .fill(ACCENT)
+                .min_size(egui::vec2(152.0, 36.0))
+                .corner_radius(6.0)
+                .stroke(egui::Stroke::new(1.0, ACCENT_DARK));
                 if ui
                     .add(present)
                     .on_hover_text("Inicia o modo apresentador (F5)")

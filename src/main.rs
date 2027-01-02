@@ -298,6 +298,7 @@ fn launch(path: Option<PathBuf>, presenter: PresenterLaunch) -> ExitCode {
         "Catholic Lyrics",
         options,
         Box::new(move |cc| {
+            egui_extras::install_image_loaders(&cc.egui_ctx);
             let mut app = CatholicLyricsApp::new(
                 cc,
                 presentation,

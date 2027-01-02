@@ -11,6 +11,9 @@ use crate::theme::ThemeId;
 
 use super::{ACCENT, ACCENT_DARK, ERROR_COLOR, SUCCESS_COLOR, WARNING_COLOR, MONTAGEM_COMPACT_WIDTH, issue_color, show_issue};
 
+/// Tamanho (caixa) do preview central e das miniaturas da playlist — sempre iguais.
+pub(super) const PREVIEW_SLIDE_SIZE: f32 = 300.0;
+
 fn montagem_side_widths(width: f32) -> (f32, f32) {
     // Biblioteca: estreita, só para busca e seleção.
     let left = (width * 0.16).clamp(160.0, 260.0);
@@ -71,7 +74,7 @@ pub(super) fn tab_montagem(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
         egui::Panel::right("editor_slides")
             .resizable(true)
             .default_size(right_w)
-            .min_size(260.0)
+            .min_size(340.0)
             .max_size(640.0)
             .show(ui, |ui| {
                 slide_list_body(app, ui);
@@ -258,10 +261,16 @@ fn montagem_library_body(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                 let Some(item) = app.library.items.get(idx) else {
                     continue;
                 };
-                let title = if item.title.trim().is_empty() {
+                let raw_title = item.title.trim();
+                let title = if raw_title.is_empty() {
                     "(sem título)".to_string()
                 } else {
-                    item.title.trim().to_string()
+                    // Somente o título: oculta sufixo de URL (ex.: "(https://...)") na lista.
+                    let mut t = raw_title.to_string();
+                    if let Some(pos) = t.rfind(" (http") {
+                        t.truncate(pos);
+                    }
+                    t.trim().to_string()
                 };
                 let uses = crate::usage::count_for_item(&app.usage_events, &item.title);
                 let uses_suffix = if uses > 0 {
@@ -270,7 +279,6 @@ fn montagem_library_body(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                     String::new()
                 };
                 let label = format!("{}{}", title, uses_suffix);
-                let kind_label = item.kind.label().to_string();
                 let favorite = item.favorite;
                 let selected = idx == app.library_selected;
                 ui.horizontal(|ui| {
@@ -288,7 +296,6 @@ fn montagem_library_body(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                     {
                         app.library_toggle_favorite(idx);
                     }
-                    ui.weak(kind_label);
                     let response = ui
                         .add(egui::Button::selectable(selected, label).truncate())
                         .on_hover_text(
@@ -441,8 +448,8 @@ fn montagem_preview_body(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                         .show(ui, |ui| {
                             ui.set_min_width(ui.available_width());
                             let avail = ui.available_width().max(120.0);
-                            let w = avail.clamp(120.0, 300.0);
-                            let h = 300.0_f32.min(w.max(120.0));
+                            let w = avail.clamp(120.0, PREVIEW_SLIDE_SIZE);
+                            let h = PREVIEW_SLIDE_SIZE.min(w.max(120.0));
                             let x_off = ((avail - w) * 0.5).max(0.0);
                             if is_image {
                                 if cached || loaded_images < PER_FRAME {
@@ -1642,8 +1649,8 @@ fn slide_list_row(
     let total = presentation.slides.len();
 
     let row_width = ui.available_width().max(120.0);
-    let thumb_w = (row_width * 0.82).clamp(140.0, 340.0);
-    let thumb_h = thumb_w * 9.0 / 16.0;
+    let thumb_w = PREVIEW_SLIDE_SIZE;
+    let thumb_h = PREVIEW_SLIDE_SIZE;
     let row_h = thumb_h.max(40.0);
 
     let (row_rect, response) =
