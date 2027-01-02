@@ -259,6 +259,10 @@ pub struct CatholicLyricsApp {
     pub pending_backup_restore: Option<PathBuf>,
     /// Mensagem de tarefa pesada em andamento (anti-travamento).
     pub busy_message: Option<String>,
+    /// Cache da lista de missas (evita varredura recursiva a cada frame).
+    pub missas_cache: Option<(Vec<PathBuf>, std::time::Instant, Vec<PathBuf>)>,
+    /// Cache dos slides de prévia da Montagem (item, hash do conteúdo, slides).
+    pub preview_cache: Option<(usize, u64, Vec<crate::model::Slide>)>,
     /// Resultado assíncrono de backup.
     backup_job: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
     /// Resultado assíncrono de restauração.
@@ -523,6 +527,8 @@ impl CatholicLyricsApp {
             pending_stage_action: None,
             pending_backup_restore: None,
             busy_message: None,
+            missas_cache: None,
+            preview_cache: None,
             backup_job: None,
             restore_job: None,
             structure,
@@ -2956,7 +2962,7 @@ impl CatholicLyricsApp {
         }
     }
 
-    pub fn missa_files(&self) -> Vec<PathBuf> {
+    pub fn missa_files(&mut self) -> Vec<PathBuf> {
         // Pasta oficial: `biblioteca/missas/` ao lado do executável.
         // (A antiga `missas/` da raiz não é mais criada nem consultada.)
         let mut roots = vec![crate::library::default_library_base_dir().join("missas")];
@@ -2968,6 +2974,13 @@ impl CatholicLyricsApp {
         roots.sort();
         roots.dedup();
 
+        // Cache com validade curta (antes: varredura recursiva em todo frame).
+        if let Some((cached_roots, when, cached_files)) = &self.missas_cache {
+            if *cached_roots == roots && when.elapsed() < std::time::Duration::from_secs(10) {
+                return cached_files.clone();
+            }
+        }
+
         fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
             let Ok(entries) = std::fs::read_dir(dir) else {
                 return;
@@ -2975,7 +2988,14 @@ impl CatholicLyricsApp {
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.is_dir() {
-                    collect(&path, out);
+                    // Pastas de slides (PNGs) nunca contêm JSON de missa: não descer.
+                    let is_slides_dir = path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.ends_with("_slides"));
+                    if !is_slides_dir {
+                        collect(&path, out);
+                    }
                 } else if path
                     .extension()
                     .and_then(|ext| ext.to_str())
@@ -2986,6 +3006,7 @@ impl CatholicLyricsApp {
             }
         }
 
+        let roots_key = roots.clone();
         let mut files = Vec::new();
         for root in roots {
             collect(&root, &mut files);
@@ -2998,9 +3019,10 @@ impl CatholicLyricsApp {
                 .then_with(|| a.cmp(b))
         });
         files.dedup();
-        files
+        let result = files;
+        self.missas_cache = Some((roots_key, std::time::Instant::now(), result.clone()));
+        result
     }
-
     /// Importa vários PPT/PPTX em lote e salva cada um como JSON de biblioteca.
     /// Abre um arquivo JSON ou importa um PowerPoint (.pptx/.ppt) arrastado e solto
     /// sobre a janela.
@@ -3407,6 +3429,8 @@ pub(crate) mod tests {
             pending_stage_action: None,
             pending_backup_restore: None,
             busy_message: None,
+            missas_cache: None,
+            preview_cache: None,
             backup_job: None,
             restore_job: None,
             structure: StructurePreset::Padrao,

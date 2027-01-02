@@ -290,7 +290,7 @@ dependencies = [
 
 [[package]]
 name = "catholic-lyrics"
-version = "1.0.19"
+version = "1.0.20"
 dependencies = [
  "eframe",
  "egui",

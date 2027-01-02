@@ -1,5 +1,5 @@
 #define AppName "Catholic Lyrics"
-#define AppVersion "1.0.19"
+#define AppVersion "1.0.20"
 #define AppExeName "catholic-lyrics.exe"
 
 [Setup]
@@ -21,7 +21,7 @@ OutputBaseFilename=Catholic-Lyrics-Setup-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-VersionInfoVersion=1.0.19.0
+VersionInfoVersion=1.0.20.0
 VersionInfoProductName={#AppName}
 VersionInfoProductVersion={#AppVersion}
 VersionInfoDescription={#AppName} Installer

@@ -333,6 +333,28 @@ fn montagem_library_body(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
 /// Coluna central da Montagem: prévia do conteúdo do item selecionado da
 /// biblioteca (blocos como no Holyrics), com inserir/ajustar blocos; abaixo,
 /// o editor do slide selecionado na playlist.
+/// Slides de prévia do item com cache (índice + hash do conteúdo): evita
+/// reconstruir todos os blocos a cada frame (causa de travamento com itens longos).
+fn cached_preview_slides(app: &mut CatholicLyricsApp, idx: usize) -> Vec<Slide> {
+    use std::hash::{Hash, Hasher};
+    let hash = {
+        let item = &app.library.items[idx];
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        item.title.hash(&mut hasher);
+        item.content.hash(&mut hasher);
+        item.suggested_section.hash(&mut hasher);
+        hasher.finish()
+    };
+    if let Some((cached_idx, cached_hash, slides)) = &app.preview_cache {
+        if *cached_idx == idx && *cached_hash == hash {
+            return slides.clone();
+        }
+    }
+    let slides = build_item_preview_slides(&app.library.items[idx]);
+    app.preview_cache = Some((idx, hash, slides.clone()));
+    slides
+}
+
 fn montagem_preview_body(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
     egui::ScrollArea::vertical()
         .id_salt("montagem_preview_scroll")
@@ -425,7 +447,7 @@ fn montagem_preview_body(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
 
                 let mut insert_one: Option<String> = None;
                 // Prévia: um slide por bloco, já no formato de apresentação (16:9).
-                let preview_slides = build_item_preview_slides(&app.library.items[idx]);
+                let preview_slides = cached_preview_slides(app, idx);
                 let raw_blocks = crate::library::split_content_blocks(&app.library.items[idx].content);
                 let total = preview_slides.len();
                 let mut loaded_images = 0usize;
@@ -451,7 +473,20 @@ fn montagem_preview_body(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                             let w = avail.clamp(120.0, PREVIEW_SLIDE_SIZE);
                             let h = PREVIEW_SLIDE_SIZE.min(w.max(120.0));
                             let x_off = ((avail - w) * 0.5).max(0.0);
-                            if is_image {
+                            // Recorte: blocos fora da área visível (com margem) viram
+                            // placeholders da mesma altura — sem layout/desenho por frame.
+                            let clip = ui.clip_rect();
+                            let cursor_top = ui.cursor().top();
+                            let far = cursor_top > clip.bottom() + 400.0
+                                || cursor_top + h < clip.top() - 400.0;
+                            if far {
+                                let (_rect, response) = ui.allocate_exact_size(
+                                    egui::vec2(avail, h),
+                                    egui::Sense::click(),
+                                );
+                                block_clicked = response.clicked();
+                                ui.allocate_exact_size(egui::vec2(avail, 24.0), egui::Sense::hover());
+                            } else if is_image {
                                 if cached || loaded_images < PER_FRAME {
                                     loaded_images += 1;
                                     let (rect, response) = ui.allocate_exact_size(
@@ -499,7 +534,7 @@ fn montagem_preview_body(app: &mut CatholicLyricsApp, ui: &mut egui::Ui) {
                                 block_clicked = response.clicked();
                             }
                             // Inserir só este bloco é explícito (nunca por duplo clique).
-                            if !raw_blocks.get(i).is_none_or(|b| b.trim().is_empty())
+                            if !far && !raw_blocks.get(i).is_none_or(|b| b.trim().is_empty())
                                 && ui
                                     .small_button("Inserir só este bloco no fim da playlist")
                                     .on_hover_text(
